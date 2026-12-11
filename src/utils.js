@@ -26,4 +26,6 @@ export { moduleTitle, moduleCanvasId } from './utils/modules.js';
 
 export { itemKind } from './utils/item-kind.js';
 
+export { courseFromCanvas, courseTermLabel, groupCoursesByTerm } from './utils/courses.js';
+
 export { Store } from './utils/store.js';

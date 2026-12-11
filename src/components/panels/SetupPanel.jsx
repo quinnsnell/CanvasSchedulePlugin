@@ -11,7 +11,7 @@ import {
   X, RefreshCw, Check, AlertCircle, Cloud, Upload, Download, Copy,
 } from 'lucide-react';
 import { T, FONT_DISPLAY, FONT_BODY, FONT_MONO } from '../../theme.js';
-import { DAY_CODES, DAY_SHORT, parseICal, parseCSV } from '../../utils.js';
+import { DAY_CODES, DAY_SHORT, parseICal, parseCSV, groupCoursesByTerm } from '../../utils.js';
 import { CORS_PROXY, CORS_PROXY_DEFAULT, getCorsProxy, setCorsProxy } from '../../canvas-api.js';
 import { Field, IconButton, ActionButton, inputStyle } from '../ui.jsx';
 import CloneWarnings from './CloneWarnings.jsx';
@@ -225,9 +225,7 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
                   onChange={(e) => onSwitchCourse(e.target.value)}
                   style={{ ...inputStyle(), width: 'auto', minWidth: 220 }}>
                   <option value="">— pick a course —</option>
-                  {state.canvas.courses.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
+                  <CourseOptions courses={state.canvas.courses} />
                 </select>
                 <ActionButton onClick={onRefresh} disabled={refreshing}>
                   <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} /> {refreshing ? 'Refreshing…' : 'Refresh'}
@@ -289,11 +287,8 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
                   disabled={cloneStatus?.running}
                   style={{ ...inputStyle(), width: 'auto', minWidth: 240 }}>
                   <option value="">— copy from… —</option>
-                  {state.canvas.courses
-                    .filter((c) => String(c.id) !== String(state.canvas.courseId))
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
+                  <CourseOptions courses={state.canvas.courses
+                    .filter((c) => String(c.id) !== String(state.canvas.courseId))} />
                 </select>
                 <ActionButton
                   onClick={doClone}
@@ -546,3 +541,17 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
   );
 }
 
+/**
+ * <option>s for a course picker, grouped by term (newest first). Each
+ * option also names its term, so a closed picker still tells same-named
+ * courses from different semesters apart.
+ */
+function CourseOptions({ courses }) {
+  return groupCoursesByTerm(courses).map((g) => (
+    <optgroup key={g.label} label={g.label}>
+      {g.courses.map((c) => (
+        <option key={c.id} value={c.id}>{c.name} · {g.label}</option>
+      ))}
+    </optgroup>
+  ));
+}

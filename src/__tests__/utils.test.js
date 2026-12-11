@@ -1349,3 +1349,39 @@ describe('itemKind', () => {
     expect(itemKind({ type: 'assign', title: 'Testing lab' }, groups)).toBe('assign');
   });
 });
+
+// ── course grouping ──────────────────────────────────────────────
+
+import { courseFromCanvas, courseTermLabel, groupCoursesByTerm } from '../utils.js';
+
+describe('courseFromCanvas', () => {
+  it('keeps the term name and prefers course dates over term dates', () => {
+    const c = courseFromCanvas({ id: 1, name: 'CS 101', start_at: '2027-01-06T07:00:00Z',
+      term: { name: 'Winter 2027', start_at: '2027-01-01T07:00:00Z', end_at: '2027-04-30T06:00:00Z' } });
+    expect(c).toEqual({ id: 1, name: 'CS 101', startAt: '2027-01-06T07:00:00Z', endAt: '2027-04-30T06:00:00Z', termName: 'Winter 2027' });
+  });
+  it('drops Canvas "Default Term"', () => {
+    expect(courseFromCanvas({ id: 2, name: 'X', term: { name: 'Default Term' } }).termName).toBe(null);
+  });
+});
+
+describe('courseTermLabel', () => {
+  it('falls back to the start month, then to no dates', () => {
+    expect(courseTermLabel({ termName: 'Fall 2026' })).toBe('Fall 2026');
+    expect(courseTermLabel({ startAt: '2026-09-02T06:00:00Z' })).toBe('Starts Sep 2026');
+    expect(courseTermLabel({})).toBe('No term dates');
+  });
+});
+
+describe('groupCoursesByTerm', () => {
+  it('orders terms newest first, undated last, courses by name', () => {
+    const groups = groupCoursesByTerm([
+      { id: 1, name: 'CS 101', termName: 'Fall 2025', startAt: '2025-09-02' },
+      { id: 2, name: 'Sandbox' },
+      { id: 3, name: 'CS 202', termName: 'Winter 2027', startAt: '2027-01-06' },
+      { id: 4, name: 'CS 101', termName: 'Winter 2027', startAt: '2027-01-06' },
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(['Winter 2027', 'Fall 2025', 'No term dates']);
+    expect(groups[0].courses.map((c) => c.id)).toEqual([4, 3]);
+  });
+});

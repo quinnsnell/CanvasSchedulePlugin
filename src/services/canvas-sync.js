@@ -16,6 +16,7 @@ import { CanvasAPI } from '../canvas-api.js';
 import { uid } from '../utils/uid.js';
 import { localDateStr, localTimeStr, generateClassDays } from '../utils/dates.js';
 import { Store } from '../utils/store.js';
+import { courseFromCanvas } from '../utils/courses.js';
 import { GROUP_COLORS } from '../theme.js';
 
 /**
@@ -67,11 +68,7 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
         s.canvas.baseUrl = baseUrl;
         s.canvas.token = token;
         s.canvas.connected = true;
-        s.canvas.courses = courses.map((c) => ({
-          id: c.id, name: c.name,
-          startAt: c.start_at || c.term?.start_at || null,
-          endAt: c.end_at || c.term?.end_at || null,
-        }));
+        s.canvas.courses = courses.map(courseFromCanvas);
         if (s.canvas.courseId) {
           const course = s.canvas.courses.find((c) => String(c.id) === String(s.canvas.courseId));
           applyCourseInfo(s, course);

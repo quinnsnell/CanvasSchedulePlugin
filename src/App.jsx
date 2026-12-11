@@ -37,7 +37,7 @@ import {
   DAY_CODES, PENDING_TTL_MS, uid,
   generateClassDays, computeAllDays,
   weekNumber, addDays, fmtMonthDay,
-  generateICal, exportTemplate, importTemplate, Store, moduleTitle,
+  generateICal, exportTemplate, importTemplate, Store, moduleTitle, courseFromCanvas,
 } from './utils.js';
 import { CanvasAPI, uploadIcalFeed } from './canvas-api.js';
 import { debugLog } from './utils/debug.js';
@@ -233,11 +233,7 @@ export default function ClassPlannerApp() {
             s.canvas.baseUrl = meta.baseUrl;
             s.canvas.token = meta.token;
             s.canvas.connected = true;
-            s.canvas.courses = courses.map((c) => ({
-              id: c.id, name: c.name,
-              startAt: c.start_at || c.term?.start_at || null,
-              endAt: c.end_at || c.term?.end_at || null,
-            }));
+            s.canvas.courses = courses.map(courseFromCanvas);
             // Prefer detected parent course over saved meta (same logic
             // as initial load — keeps the auto-reconnect path in sync).
             const targetCourseId = detectedCourseId || meta.courseId;
