@@ -348,6 +348,13 @@ export const CanvasAPI = {
   listModules: (b, t, c) =>
     canvasFetchAll(b, t, `/courses/${c}/modules?per_page=100`),
 
+  /** Rename a module. */
+  renameModule: (b, t, c, m, name) =>
+    canvasFetch(b, t, `/courses/${c}/modules/${m}`, {
+      method: 'PUT',
+      body: JSON.stringify({ module: { name } }),
+    }),
+
   /** List discussion topics in a course. */
   listDiscussionTopics: (b, t, c) =>
     canvasFetchAll(b, t, `/courses/${c}/discussion_topics?per_page=100`),

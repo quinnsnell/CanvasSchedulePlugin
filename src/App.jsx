@@ -37,7 +37,7 @@ import {
   DAY_CODES, PENDING_TTL_MS, uid,
   generateClassDays, computeAllDays,
   weekNumber, addDays, fmtMonthDay,
-  generateICal, exportTemplate, importTemplate, Store, moduleTitle, courseFromCanvas,
+  generateICal, exportTemplate, importTemplate, Store, moduleTitle, moduleCanvasId, courseFromCanvas,
 } from './utils.js';
 import { CanvasAPI, uploadIcalFeed } from './canvas-api.js';
 import { debugLog } from './utils/debug.js';
@@ -728,6 +728,38 @@ export default function ClassPlannerApp() {
   };
   moveModuleRef.current = moveModuleHeader;
 
+  // Rename a module header. Canvas-linked modules are renamed in Canvas
+  // too (the sidebar list follows); on failure the old name is restored.
+  const renameModuleHeader = (date, newTitle) => {
+    const title = (newTitle || '').trim();
+    const current = state.modules?.[date];
+    if (!current || !title || title === moduleTitle(current)) return;
+    const canvasId = moduleCanvasId(current);
+    const oldTitle = moduleTitle(current);
+    const setName = (s, name) => {
+      const v = s.modules?.[date];
+      if (!v) return s;
+      s.modules[date] = typeof v === 'string' ? name : { ...v, title: name };
+      if (canvasId) {
+        s.canvas.modules = (s.canvas.modules || []).map((m) => (m.id === canvasId ? { ...m, name } : m));
+      }
+      return s;
+    };
+    updateState((s) => setName(s, title));
+    if (!canvasId) return;
+    const { baseUrl, token, courseId, connected } = state.canvas;
+    if (!connected || !token || !courseId) {
+      showToast('Renamed here only — connect Canvas to rename the module there', 'err');
+      return;
+    }
+    CanvasAPI.renameModule(baseUrl, token, courseId, canvasId, title)
+      .then(() => showToast('Module renamed in Canvas'))
+      .catch((e) => {
+        updateState((s) => setName(s, oldTitle), true);
+        showToast(`Canvas rename failed: ${e.message}`, 'err');
+      });
+  };
+
   // ── Bulk date shift ────────────────────────────────────────────
 
   const bulkShift = (days, skipHolidays) => {
@@ -1267,6 +1299,7 @@ export default function ClassPlannerApp() {
               onAddExtraDay={addExtraDay} onRemoveExtraDay={removeExtraDay}
               onToggleHoliday={toggleHoliday} onAddModule={addModuleHeader}
               onRemoveModule={removeModuleHeader}
+              onRenameModule={renameModuleHeader}
               onShowRecurringModal={() => setShowRecurringModal(true)}
               allDaysSet={allDaysSet}
               assignmentGroups={state.canvas.assignmentGroups || {}}
