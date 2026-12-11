@@ -19,6 +19,9 @@
  *   - flex stripped: plain block flow, calendar above the schedule.
  * Flex-grow 100 vs 1 keeps the calendar at ~220px beside the table but
  * lets it fill the line when it wraps.
+ *
+ * The calendar is a <details open> so students can collapse it (no
+ * script needed). If Canvas strips details/summary it just stays open.
  */
 
 import { LIGHT, DARK } from './theme.js';
@@ -228,8 +231,10 @@ function renderCalendarHtml(s, teaching, v, L) {
   }).join('');
 
   return `<div class="schedule-cal" style="flex: 1 1 220px; max-width: 100%; box-sizing: border-box; margin: 0 0 16px 0; padding: 12px; border: 1px solid #000; border-radius: 6px; background: ${v('paper', L.paper)};">
-    <h3 style="margin: 0 0 8px 0; font-family: Georgia, serif; font-size: 16px; font-weight: 600; color: ${v('ink', L.ink)};">Semester calendar</h3>
-    <div style="margin-bottom: 8px;">${legend}</div>
-    <div style="display: flex; flex-wrap: wrap; column-gap: 16px;">${monthTables}</div>
+    <details open>
+      <summary style="cursor: pointer; color: ${v('ink', L.ink)};"><h3 style="display: inline; margin: 0; font-family: Georgia, serif; font-size: 16px; font-weight: 600; color: ${v('ink', L.ink)};">Semester calendar</h3></summary>
+      <div style="margin: 8px 0;">${legend}</div>
+      <div style="display: flex; flex-wrap: wrap; column-gap: 16px;">${monthTables}</div>
+    </details>
   </div>`;
 }
