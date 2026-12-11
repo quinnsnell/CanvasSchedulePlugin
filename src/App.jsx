@@ -54,6 +54,8 @@ import { PublishBanner, ActivityLog } from './components/PublishBanner.jsx';
 import UnscheduledZone from './components/UnscheduledZone.jsx';
 import ModuleSidebar from './components/ModuleSidebar.jsx';
 import SemesterCalendar from './components/SemesterCalendar.jsx';
+import SidebarSection from './components/SidebarSection.jsx';
+import { Inbox } from 'lucide-react';
 import { DragOverlayCard } from './components/ItemCard.jsx';
 import { SetupPanel, ShiftModal, ConflictModal, RecurringModal, EmptyState } from './components/panels/index.js';
 import { appStyles } from './styles.js';
@@ -1220,10 +1222,11 @@ export default function ClassPlannerApp() {
                 isStudent={isStudent}
               />
             )}
-            <div>
-              <div style={{ fontFamily: FONT_MONO, fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: T.muted, marginBottom: 8 }}>
-                Unscheduled
-              </div>
+            {/* Collapsible, but it is also the drop target for unscheduling,
+                so it opens while a card (not a module pill) is being dragged. */}
+            <SidebarSection id="unscheduled" title="Unscheduled" icon={<Inbox size={11} />}
+              count={state.unscheduled.length || null}
+              forceOpen={!!draggingId && !String(draggingId).startsWith('module:')}>
               <UnscheduledZone
                 items={state.unscheduled.map((id) => state.items[id]).filter(Boolean)}
                 canvas={state.canvas}
@@ -1232,7 +1235,7 @@ export default function ClassPlannerApp() {
                 draggingId={draggingId}
                 autoEditId={autoEditId} clearAutoEdit={() => setAutoEditId(null)}
               />
-            </div>
+            </SidebarSection>
             <SemesterCalendar state={state} allDaysSet={allDaysSet} teachingSet={teachingSet} />
           </aside>
         )}

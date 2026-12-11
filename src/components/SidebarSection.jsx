@@ -3,7 +3,8 @@
  *
  * The open/closed state is remembered per section in localStorage, so an
  * instructor who has finished placing modules can tuck the list away and
- * it stays tucked away on the next visit.
+ * it stays tucked away on the next visit. `forceOpen` shows the body
+ * without changing the remembered state (e.g. a drop target during a drag).
  */
 
 import React, { useState } from 'react';
@@ -21,7 +22,7 @@ function readOpen(id, fallback) {
   return fallback;
 }
 
-export default function SidebarSection({ id, title, icon, count, defaultOpen = true, children }) {
+export default function SidebarSection({ id, title, icon, count, defaultOpen = true, forceOpen = false, children }) {
   const [open, setOpen] = useState(() => readOpen(id, defaultOpen));
   const toggle = () => {
     setOpen((o) => {
@@ -29,21 +30,22 @@ export default function SidebarSection({ id, title, icon, count, defaultOpen = t
       return !o;
     });
   };
-  const Chevron = open ? ChevronDown : ChevronRight;
+  const shown = open || forceOpen;
+  const Chevron = shown ? ChevronDown : ChevronRight;
 
   return (
     <section>
       <button
         type="button"
         onClick={toggle}
-        aria-expanded={open}
+        aria-expanded={shown}
         aria-controls={`sidebar-${id}`}
         style={{
           all: 'unset', boxSizing: 'border-box', width: '100%', cursor: 'pointer',
           display: 'flex', alignItems: 'center', gap: 6,
           fontFamily: FONT_MONO, fontSize: '10px', letterSpacing: '0.2em',
           textTransform: 'uppercase', color: T.muted,
-          marginBottom: open ? 8 : 0, padding: '2px 0',
+          marginBottom: shown ? 8 : 0, padding: '2px 0',
         }}
       >
         <Chevron size={12} />
@@ -53,7 +55,7 @@ export default function SidebarSection({ id, title, icon, count, defaultOpen = t
           <span style={{ letterSpacing: '0.04em', color: T.faint }}>{count}</span>
         )}
       </button>
-      {open && <div id={`sidebar-${id}`}>{children}</div>}
+      {shown && <div id={`sidebar-${id}`}>{children}</div>}
     </section>
   );
 }
