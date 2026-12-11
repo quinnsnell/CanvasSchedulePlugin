@@ -6,7 +6,7 @@
  * + cloneOverwrite state and renders CloneWarnings inline on completion.
  */
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   X, RefreshCw, Check, AlertCircle, Cloud, Upload, Download, Copy,
 } from 'lucide-react';
@@ -21,6 +21,17 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
   const [start, setStart] = useState(state.setup.startDate);
   const [end, setEnd] = useState(state.setup.endDate);
   const [days, setDays] = useState(state.setup.classDays);
+
+  // The form fields are local copies of state.setup. Re-sync them when the
+  // setup changes underneath the panel — switching courses in the picker
+  // below or a Refresh from Canvas — otherwise the panel keeps showing the
+  // previous course, and Save would write that course's setup into this one.
+  useEffect(() => {
+    setTitle(state.setup.courseTitle);
+    setStart(state.setup.startDate);
+    setEnd(state.setup.endDate);
+    setDays(state.setup.classDays);
+  }, [state.canvas.courseId, state.setup]);
 
   // Canvas connection state
   const [baseUrl, setBaseUrl] = useState(state.canvas.baseUrl || '');
@@ -534,3 +545,4 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
     </div>
   );
 }
+

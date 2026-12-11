@@ -95,14 +95,23 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
     const current = stateRef.current;
     if (current) Store.save(current);
     const saved = await Store.load(newCourseId);
-    const canvas = { ...current.canvas, courseId: newCourseId };
+    // Connection details carry over; course-specific Canvas data (module
+    // list, assignment groups) must come from the new course, not the old.
+    const canvas = { ...current.canvas, courseId: newCourseId, modules: [], assignmentGroups: {} };
+    const course = canvas.courses.find((c) => String(c.id) === String(newCourseId));
     if (saved) {
-      saved.canvas = canvas;
+      saved.canvas = {
+        ...canvas,
+        modules: saved.canvas?.modules || [],
+        assignmentGroups: saved.canvas?.assignmentGroups || {},
+      };
+      // Keep the instructor's saved dates/days, but take the title from
+      // Canvas and fill any dates the saved plan is missing.
+      applyCourseInfo(saved, course);
       setState(saved);
     } else {
       const fresh = freshState();
       fresh.canvas = canvas;
-      const course = canvas.courses.find((c) => String(c.id) === String(newCourseId));
       applyCourseInfo(fresh, course);
       setState(fresh);
     }
