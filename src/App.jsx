@@ -74,6 +74,14 @@ import { appStyles } from './styles.js';
 // An explicit ?courseId=<n> URL parameter overrides referrer detection
 // for cases where someone wants to pin the iframe to a specific course
 // regardless of where it's embedded.
+//
+// Last resort before the browser-wide meta: the course this *tab* last
+// showed (sessionStorage is per tab). Without it every tab reopened on
+// whichever course any tab picked last, so two courses couldn't stay
+// open side by side. Cross-origin iframes usually get only the Canvas
+// origin as referrer, so they rely on this too.
+const TAB_COURSE_KEY = 'planner-tab-course';
+
 function detectParentCourseId() {
   try {
     const p = new URLSearchParams(window.location.search).get('courseId');
@@ -83,7 +91,24 @@ function detectParentCourseId() {
     const m = (document.referrer || '').match(/\/courses\/(\d+)(?:\/|$)/);
     if (m) return m[1];
   } catch { /* ignore */ }
+  try {
+    const t = sessionStorage.getItem(TAB_COURSE_KEY);
+    if (t && /^\d+$/.test(t)) return t;
+  } catch { /* ignore */ }
   return null;
+}
+
+/** Pin this tab to a course: per-tab storage plus ?courseId= in the URL. */
+function rememberTabCourse(courseId) {
+  if (!courseId) return;
+  try { sessionStorage.setItem(TAB_COURSE_KEY, String(courseId)); } catch { /* ignore */ }
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('courseId') !== String(courseId)) {
+      url.searchParams.set('courseId', String(courseId));
+      window.history.replaceState(window.history.state, '', url);
+    }
+  } catch { /* ignore */ }
 }
 
 // ── Initial state ────────────────────────────────────────────────
@@ -229,6 +254,12 @@ export default function ClassPlannerApp() {
       }
     })();
   }, []);
+
+  // Keep this tab pinned to the course it is showing (see rememberTabCourse).
+  const tabCourseId = state?.canvas?.courseId;
+  useEffect(() => {
+    if (loaded && !hashStudent) rememberTabCourse(tabCourseId);
+  }, [tabCourseId, loaded, hashStudent]);
 
   // ── Auto-save on every state change ────────────────────────────
   useEffect(() => {
