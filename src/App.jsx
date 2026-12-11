@@ -37,7 +37,7 @@ import {
   DAY_CODES, PENDING_TTL_MS, uid,
   generateClassDays, computeAllDays,
   weekNumber, addDays, fmtMonthDay,
-  generateICal, exportTemplate, importTemplate, Store,
+  generateICal, exportTemplate, importTemplate, Store, moduleTitle,
 } from './utils.js';
 import { CanvasAPI, uploadIcalFeed } from './canvas-api.js';
 import { debugLog } from './utils/debug.js';
@@ -298,6 +298,7 @@ export default function ClassPlannerApp() {
 
   const syncRef = useRef(null);
   const moveItemRef = useRef(null);
+  const moveModuleRef = useRef(null);
 
   const canvasSync = useMemo(
     () => createCanvasSync({ stateRef, updateState, setState, showToast, setRefreshing, freshState }),
@@ -354,6 +355,21 @@ export default function ClassPlannerApp() {
 
     const activeId = active.id;
     const overId = over.id;
+
+    // Placed module header drag (id `placed-module:<fromDate>`): move the
+    // header to the target day. Routed through moveModuleRef so it is undoable.
+    if (typeof activeId === 'string' && activeId.startsWith('placed-module:')) {
+      const fromDate = active.data?.current?.fromDate;
+      let targetDate = null;
+      if (over.data?.current?.type === 'day') targetDate = over.data.current.date;
+      else if (typeof overId === 'string' && overId.startsWith('day:')) targetDate = overId.slice(4);
+      else {
+        targetDate = findItemContainer(overId);
+        if (targetDate === 'unscheduled') targetDate = null;
+      }
+      if (fromDate && targetDate) moveModuleRef.current?.(fromDate, targetDate);
+      return;
+    }
 
     // Module pill drag (id prefix `module:<canvasId>`). Place a marker
     // on the target date; the existing string-vs-object handling in
@@ -668,6 +684,22 @@ export default function ClassPlannerApp() {
       return s;
     });
   };
+
+  // Move a module header to another day. If that day already starts a
+  // module, the two swap places so no header is lost.
+  const moveModuleHeader = (fromDate, toDate) => {
+    if (fromDate === toDate) return;
+    updateState((s) => {
+      if (!s.modules?.[fromDate]) return s;
+      const moving = s.modules[fromDate];
+      const displaced = s.modules[toDate];
+      delete s.modules[fromDate];
+      if (displaced) s.modules[fromDate] = displaced;
+      s.modules[toDate] = moving;
+      return s;
+    });
+  };
+  moveModuleRef.current = moveModuleHeader;
 
   // ── Bulk date shift ────────────────────────────────────────────
 
@@ -1123,7 +1155,9 @@ export default function ClassPlannerApp() {
   // For module-pill drags, look up the name to render in the overlay.
   const activeDragModule = (typeof draggingId === 'string' && draggingId.startsWith('module:'))
     ? (state.canvas?.modules || []).find((m) => `module:${m.id}` === draggingId)
-    : null;
+    : (typeof draggingId === 'string' && draggingId.startsWith('placed-module:'))
+      ? { name: moduleTitle(state.modules?.[draggingId.slice('placed-module:'.length)]) }
+      : null;
 
   return (
     <DndContext
@@ -1226,7 +1260,7 @@ export default function ClassPlannerApp() {
                 so it opens while a card (not a module pill) is being dragged. */}
             <SidebarSection id="unscheduled" title="Unscheduled" icon={<Inbox size={11} />}
               count={state.unscheduled.length || null}
-              forceOpen={!!draggingId && !String(draggingId).startsWith('module:')}>
+              forceOpen={!!draggingId && !/^(placed-)?module:/.test(String(draggingId))}>
               <UnscheduledZone
                 items={state.unscheduled.map((id) => state.items[id]).filter(Boolean)}
                 canvas={state.canvas}

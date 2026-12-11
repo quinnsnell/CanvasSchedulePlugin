@@ -1,10 +1,13 @@
 /**
  * ScheduleTable — the main schedule grid with column headers and day rows.
  * Renders module headers between rows and computes module duration (day counts).
+ * Placed module headers are draggable (id `placed-module:<date>`) so an
+ * instructor can move one to another day; App's handleDragEnd does the move.
  */
 
 import React from 'react';
-import { X } from 'lucide-react';
+import { X, GripVertical } from 'lucide-react';
+import { useDraggable } from '@dnd-kit/core';
 import { T, FONT_MONO } from '../theme.js';
 import { weekKey, weekNumber, getAddableDatesAfter, moduleTitle } from '../utils.js';
 import ClassDayRow from './ClassDayRow.jsx';
@@ -56,21 +59,8 @@ export default function ScheduleTable({
         return (
           <React.Fragment key={d}>
             {title && (
-              <div className="module-header">
-                <span>
-                  {title}
-                  {moduleDayCounts[d] != null && (
-                    <span className="module-header-count">
-                      ({moduleDayCounts[d]} {moduleDayCounts[d] === 1 ? 'day' : 'days'})
-                    </span>
-                  )}
-                </span>
-                {!isStudent && (
-                  <button onClick={() => onRemoveModule(d)} style={iconBtnStyleVal} title="Remove module header">
-                    <X size={12} />
-                  </button>
-                )}
-              </div>
+              <ModuleHeader date={d} title={title} dayCount={moduleDayCounts[d]}
+                            isStudent={isStudent} onRemove={() => onRemoveModule(d)} />
             )}
             <ClassDayRow
               date={d} index={idx} isExtra={isExtra}
@@ -99,6 +89,47 @@ export default function ScheduleTable({
           </React.Fragment>
         );
       })}
+    </div>
+  );
+}
+
+function ModuleHeader({ date, title, dayCount, isStudent, onRemove }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `placed-module:${date}`,
+    data: { type: 'placed-module', fromDate: date, title },
+    disabled: isStudent,
+  });
+  const iconBtnStyleVal = { color: T.muted, padding: 2, background: 'transparent', border: 'none', cursor: 'pointer' };
+
+  return (
+    <div
+      ref={setNodeRef}
+      className="module-header"
+      {...(isStudent ? {} : { ...attributes, ...listeners })}
+      aria-label={isStudent ? undefined : `Module ${title}. Drag to move to another day.`}
+      title={isStudent ? undefined : 'Drag to move this module to another day'}
+      style={{
+        cursor: isStudent ? 'default' : 'grab',
+        opacity: isDragging ? 0.4 : 1,
+        touchAction: isStudent ? 'auto' : 'none',
+      }}
+    >
+      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        {!isStudent && <GripVertical size={11} style={{ flexShrink: 0, opacity: 0.7 }} />}
+        <span>
+          {title}
+          {dayCount != null && (
+            <span className="module-header-count">
+              ({dayCount} {dayCount === 1 ? 'day' : 'days'})
+            </span>
+          )}
+        </span>
+      </span>
+      {!isStudent && (
+        <button onClick={onRemove} style={iconBtnStyleVal} title="Remove module header">
+          <X size={12} />
+        </button>
+      )}
     </div>
   );
 }
