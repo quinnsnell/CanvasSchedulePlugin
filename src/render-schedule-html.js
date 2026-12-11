@@ -151,12 +151,8 @@ export default function renderScheduleHtml(s, courseTitle) {
 
   return `${darkStyleBlock}
   <div class="schedule-wrap" style="max-width: 1152px; margin: 0 auto;">
-    <div style="display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: flex-start; gap: 16px;">
-    ${calendarHtml}
-    <div style="flex: 100 1 480px; min-width: 0; overflow-x: auto;">
-    <table style="width: 100%; border-collapse: collapse; border: 1px solid ${v('border', L.border)}; border-radius: 6px; overflow: hidden; font-family: -apple-system, system-ui, sans-serif; color: ${v('ink', L.ink)};">
-      <caption style="text-align: left; padding: 12px 16px 6px; font-family: Georgia, serif; font-size: 18px; font-weight: 600; color: ${v('ink', L.ink)}; caption-side: top;">
-        ${courseTitle || 'Course Schedule'}
+    <div style="margin: 0 0 12px 0; padding: 0 4px;">
+      <h2 style="margin: 0; font-family: Georgia, serif; font-size: 20px; font-weight: 600; color: ${v('ink', L.ink)};">${courseTitle || 'Course Schedule'}</h2>
         ${s.publishedAt ? `<div style="margin-top:6px; font-family: ui-monospace, monospace; font-size: 12px; font-weight: 400; color: ${v('muted', L.muted)}; letter-spacing: 0.08em; text-transform: uppercase;">
           Published ${new Date(s.publishedAt).toLocaleString()}
         </div>` : ''}
@@ -166,7 +162,12 @@ export default function renderScheduleHtml(s, courseTitle) {
             ? '— add this URL to Google, Apple, or Outlook Calendar to receive schedule updates automatically'
             : '— import into Google, Apple, or Outlook Calendar'}
         </div>` : ''}
-      </caption>
+    </div>
+    <div style="display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: flex-start; gap: 16px;">
+    ${calendarHtml}
+    <div style="flex: 100 1 480px; min-width: 0; overflow-x: auto;">
+    <table style="width: 100%; border-collapse: collapse; border: 1px solid ${v('border', L.border)}; border-radius: 6px; overflow: hidden; font-family: -apple-system, system-ui, sans-serif; color: ${v('ink', L.ink)};">
+      <caption style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; font-size: 12px;">${esc(courseTitle || 'Course Schedule')} schedule</caption>
       <thead><tr style="background: ${v('subtle', L.subtle)}; border-bottom: 1px solid ${v('border', L.border)};">
         <th scope="col" style="padding: 10px 16px; text-align: left; font-family: ui-monospace, monospace; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: ${v('ink-mid', L.inkMid)}; border-right: 1px solid ${v('border', L.border)};">Class meeting</th>
         <th scope="col" style="padding: 10px 16px; text-align: left; font-family: ui-monospace, monospace; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: ${v('ink-mid', L.inkMid)};">Readings · Assignments</th>
