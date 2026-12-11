@@ -1121,6 +1121,7 @@ export default function ClassPlannerApp() {
         setup: s.setup, items: s.items, schedule: s.schedule,
         extraDays: s.extraDays, unscheduled: s.unscheduled,
         holidays: s.holidays || {}, modules: s.modules || {},
+        inboxApplied: s.inboxApplied || [],
         publishHistory: [...prevHistory, historyEntry],
         publishedAt: now,
         icalUrl: studentIcalUrl,

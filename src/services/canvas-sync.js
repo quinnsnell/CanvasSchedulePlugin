@@ -18,6 +18,8 @@ import { localDateStr, localTimeStr, generateClassDays } from '../utils/dates.js
 import { Store } from '../utils/store.js';
 import { courseFromCanvas } from '../utils/courses.js';
 import { GROUP_COLORS } from '../theme.js';
+import { applyPlannerInbox } from '../utils/planner-inbox.js';
+import { debugWarn } from '../utils/debug.js';
 
 /**
  * Detect whether a Canvas assignment record is actually a quiz. Canvas
@@ -354,6 +356,8 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
         s.holidays = published.holidays || {};
         s.modules = published.modules || {};
         s.publishHistory = published.publishHistory || [];
+        // Keep notes already placed from the inbox from coming back.
+        s.inboxApplied = [...new Set([...(s.inboxApplied || []), ...(published.inboxApplied || [])])];
       } else {
         s.items = {};
         s.schedule = {};
@@ -462,15 +466,17 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
     setRefreshing(true);
     let data;
     try {
-      const [assignments, groups, modules] = await Promise.all([
+      const [assignments, groups, modules, inbox] = await Promise.all([
         CanvasAPI.listAssignments(baseUrl, token, courseId),
         CanvasAPI.listAssignmentGroups(baseUrl, token, courseId).catch(() => null),
         CanvasAPI.listModules(baseUrl, token, courseId).catch(() => null),
+        CanvasAPI.downloadInbox(baseUrl, token, courseId).catch(() => null),
       ]);
       data = {
         assignments: Array.isArray(assignments) ? assignments : null,
         groups: Array.isArray(groups) ? groups : null,
         modules: Array.isArray(modules) ? modules : null,
+        inbox,
       };
     } catch (e) {
       showToast(`Refresh failed: ${e.message}`, 'err');
@@ -481,21 +487,38 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
 
     // Count changes against the current state now (the updater below runs
     // later, inside React's state queue) so the toast is accurate.
-    const stats = mergeCanvasData(structuredClone(stateRef.current), data);
+    // Inbox notes (queued by Claude via the course toolkit) are applied
+    // the same way, history included, so undo doesn't drop them and they
+    // don't get re-added on the next refresh.
+    const apply = (st) => {
+      const m = mergeCanvasData(st, data);
+      const teaching = generateClassDays(st.setup?.startDate, st.setup?.endDate, st.setup?.classDays || []);
+      const n = applyPlannerInbox(st, data.inbox, teaching);
+      return { ...m, notes: n.added };
+    };
+    const stats = apply(structuredClone(stateRef.current));
     updateState((s) => {
-      mergeCanvasData(s, data);
+      apply(s);
       s.loadedAt = new Date().toISOString();
       return s;
     }, true);
     rebaseHistory?.((snap) => {
-      if (String(snap?.canvas?.courseId) === String(courseId)) mergeCanvasData(snap, data);
+      if (String(snap?.canvas?.courseId) === String(courseId)) apply(snap);
       return snap;
     });
+    // Clean the inbox now that its notes are in the planner. Failure is
+    // harmless: inboxApplied keeps them from being added twice.
+    const processed = (data.inbox?.notes || []).map((n) => n?.id).filter((id) => typeof id === 'string');
+    if (processed.length) {
+      CanvasAPI.pruneInbox(baseUrl, token, courseId, processed)
+        .catch((e) => debugWarn('[inbox] cleanup failed:', e.message));
+    }
     setRefreshing(false);
     const parts = [];
     if (stats.added) parts.push(`${stats.added} new`);
     if (stats.moved) parts.push(`${stats.moved} moved`);
     if (stats.removed) parts.push(`${stats.removed} removed`);
+    if (stats.notes) parts.push(`${stats.notes} note${stats.notes === 1 ? '' : 's'} added`);
     showToast(parts.length ? `Refreshed from Canvas: ${parts.join(', ')}` : 'Refreshed from Canvas — up to date');
   };
 

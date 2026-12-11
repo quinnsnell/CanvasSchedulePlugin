@@ -1495,3 +1495,63 @@ describe('mergeCanvasData', () => {
     expect(Object.keys(other.items).sort()).toEqual(Object.keys(s1.items).sort());
   });
 });
+
+// ── planner inbox (notes queued by Claude) ───────────────────────
+
+import { noteTextToHtml, applyPlannerInbox, inboxItemId } from '../utils/planner-inbox.js';
+
+describe('noteTextToHtml', () => {
+  it('renders paragraphs, lists, emphasis and safe links', () => {
+    expect(noteTextToHtml('Read **ch. 3** and *skim* ch. 4.\nBring `laptop`.\n\n- one\n- [Slides](https://x.edu/s)\n\n1. a\n2. b'))
+      .toBe('<p>Read <strong>ch. 3</strong> and <em>skim</em> ch. 4.<br>Bring <code>laptop</code>.</p>'
+        + '<ul><li>one</li><li><a href="https://x.edu/s">Slides</a></li></ul><ol><li>a</li><li>b</li></ol>');
+  });
+
+  it('escapes markup and refuses unsafe link targets', () => {
+    expect(noteTextToHtml('<img src=x onerror=alert(1)> [x](javascript:alert(1)) [p](/courses/5/pages/a)'))
+      .toBe('<p>&lt;img src=x onerror=alert(1)&gt; [x](javascript:alert(1)) <a href="/courses/5/pages/a">p</a></p>');
+    expect(noteTextToHtml('[a](https://e.com/"onmouseover=x)')).not.toMatch(/"onmouseover/);
+  });
+});
+
+describe('applyPlannerInbox', () => {
+  const st = () => ({ items: { n: { id: 'n', type: 'rich', html: '<p>mine</p>' } }, schedule: { '2027-01-13': ['n'] }, extraDays: [] });
+  const inbox = { version: 1, notes: [
+    { id: 'a1', date: '2027-01-13', text: 'After mine' },
+    { id: 'a2', date: '2027-01-13', text: 'Before mine', position: 'start' },
+    { id: 'a3', date: '2027-01-16', text: 'Saturday review' },
+    { id: 'bad', date: 'Jan 13', text: 'x' },
+  ] };
+
+  it('places notes on their days, adding non-teaching dates', () => {
+    const s = st();
+    const r = applyPlannerInbox(s, inbox, ['2027-01-13']);
+    expect(r).toEqual({ added: 3, dates: ['2027-01-13', '2027-01-16'], skipped: 1 });
+    expect(s.schedule['2027-01-13']).toEqual([inboxItemId('a2'), 'n', inboxItemId('a1')]);
+    expect(s.extraDays).toEqual(['2027-01-16']);
+    expect(s.items[inboxItemId('a3')]).toEqual({ id: 'inbox-a3', type: 'rich', html: '<p>Saturday review</p>' });
+    expect(s.inboxApplied.sort()).toEqual(['a1', 'a2', 'a3']);
+  });
+
+  it('never re-adds an applied note, even after it was deleted', () => {
+    const s = st();
+    applyPlannerInbox(s, inbox, ['2027-01-13']);
+    delete s.items['inbox-a1'];
+    s.schedule['2027-01-13'] = s.schedule['2027-01-13'].filter((x) => x !== 'inbox-a1');
+    const again = applyPlannerInbox(s, inbox, ['2027-01-13']);
+    expect(again.added).toBe(0);
+    expect(s.items['inbox-a1']).toBeUndefined();
+  });
+
+  it('ignores a missing or malformed inbox', () => {
+    expect(applyPlannerInbox(st(), null).added).toBe(0);
+    expect(applyPlannerInbox(st(), { notes: 'nope' }).added).toBe(0);
+  });
+});
+
+describe('noteTextToHtml mixed blocks', () => {
+  it('splits a text line followed by bullets into a paragraph and a list', () => {
+    expect(noteTextToHtml('Bring **laptops**\n- one\n- two\nThanks'))
+      .toBe('<p>Bring <strong>laptops</strong></p><ul><li>one</li><li>two</li></ul><p>Thanks</p>');
+  });
+});

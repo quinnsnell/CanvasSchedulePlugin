@@ -200,6 +200,7 @@ async function canvasFetchAll(baseUrl, token, path) {
 // ── Canvas API methods ─────────────────────────────────────────
 
 const SCHEDULE_FILENAME = 'schedule-planner.json';
+const INBOX_FILENAME = 'planner-inbox.json';
 const ICAL_FILENAME = 'schedule.ics';
 
 /**
@@ -309,6 +310,61 @@ async function findRecentCourseFile(baseUrl, token, courseId, filename) {
   if (matches.length === 0) return null;
   matches.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   return matches[0];
+}
+
+/**
+ * Download a JSON file from the course Files root by name, picking the
+ * newest match. Returns null when no such file exists.
+ */
+async function downloadCourseJson(baseUrl, token, courseId, filename) {
+  const files = await canvasFetch(baseUrl, token,
+    `/courses/${courseId}/files?search_term=${encodeURIComponent(filename)}&per_page=10`);
+  const target = filename.toLowerCase();
+  // Always pick the NEWEST match. uploadCourseFile tries to delete the
+  // old file before uploading, but if delete fails silently (PAT lacks
+  // delete permission, transient network) Canvas ends up with several
+  // copies and a naïve find() returns whichever Canvas listed first.
+  const matches = files.filter((f) => {
+    const dn = (f.display_name || '').toLowerCase();
+    const fn = (f.filename || '').toLowerCase();
+    return dn === target || fn === target;
+  });
+  if (matches.length === 0) return null;
+  matches.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  if (matches.length > 1) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[schedule] ${matches.length} duplicate ${filename} files on Canvas — picking newest (id=${matches[0].id}, created=${matches[0].created_at}). ` +
+      `Older copies (likely orphans from failed deletes) should be removed from Canvas Files.`
+    );
+  }
+  const file = matches[0];
+
+  const base = baseUrl.replace(/\/+$/, '');
+  const host = new URL(base).host;
+  const url = IS_DEV
+    ? `/api/v1/files/${file.id}`
+    : `${CORS_PROXY}/${host}/api/v1/files/${file.id}`;
+
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: 'follow',
+  });
+  if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+
+  let json;
+  try {
+    json = JSON.parse(await res.text());
+  } catch {
+    throw new Error(`Failed to parse ${filename}`);
+  }
+  // Canvas may return file metadata instead of content — follow the url field
+  if (json && json.url && json.id && json.display_name) {
+    const contentRes = await fetch(json.url);
+    if (!contentRes.ok) throw new Error(`Download failed: ${contentRes.status}`);
+    return contentRes.json();
+  }
+  return json;
 }
 
 export const CanvasAPI = {
@@ -517,58 +573,50 @@ export const CanvasAPI = {
   },
 
   /** Download the published schedule JSON from Canvas course files. */
-  async downloadSchedule(baseUrl, token, courseId) {
-    const files = await canvasFetch(baseUrl, token,
-      `/courses/${courseId}/files?search_term=${SCHEDULE_FILENAME}&per_page=10`);
-    const target = SCHEDULE_FILENAME.toLowerCase();
+  downloadSchedule(baseUrl, token, courseId) {
+    return downloadCourseJson(baseUrl, token, courseId, SCHEDULE_FILENAME);
+  },
+
+  /**
+   * Download the planner inbox (notes queued by Claude / other tools via
+   * the canvas-course-toolkit MCP server). Returns null when absent.
+   */
+  downloadInbox(baseUrl, token, courseId) {
+    return downloadCourseJson(baseUrl, token, courseId, INBOX_FILENAME);
+  },
+
+  /**
+   * Remove processed notes from the inbox once they're in the planner.
+   * Re-downloads first and drops only `processedIds`, so a note queued
+   * while the planner was applying the last batch survives. Deletes the
+   * file (every copy) when nothing is left.
+   */
+  async pruneInbox(baseUrl, token, courseId, processedIds) {
+    const done = new Set(processedIds);
+    const fresh = await downloadCourseJson(baseUrl, token, courseId, INBOX_FILENAME);
+    if (!fresh) return { remaining: 0 };
+    const notes = (Array.isArray(fresh.notes) ? fresh.notes : [])
+      .filter((n) => n && typeof n.id === 'string' && !done.has(n.id));
+    if (notes.length === 0) {
+      const files = await canvasFetch(baseUrl, token,
+        `/courses/${courseId}/files?search_term=${encodeURIComponent(INBOX_FILENAME)}&per_page=10`);
+      for (const f of files) {
+        if ((f.display_name || '').toLowerCase() === INBOX_FILENAME || (f.filename || '').toLowerCase() === INBOX_FILENAME) {
+          await canvasFetch(baseUrl, token, `/files/${f.id}`, { method: 'DELETE' });
+        }
+      }
+      return { remaining: 0 };
+    }
+    const blob = new Blob([JSON.stringify({ ...fresh, notes })], { type: 'application/json' });
+    await uploadCourseFile(baseUrl, token, courseId, INBOX_FILENAME, 'application/json', blob);
+    return { remaining: notes.length };
+  },
+
     // Always pick the NEWEST match. uploadCourseFile tries to delete the
     // old file before uploading, but if delete fails silently (PAT lacks
     // delete permission, transient network) Canvas ends up with multiple
     // schedule-planner.json files and a naïve find() will return whichever
     // Canvas listed first — frequently the stale one.
-    const matches = files.filter((f) => {
-      const dn = (f.display_name || '').toLowerCase();
-      const fn = (f.filename || '').toLowerCase();
-      return dn === target || fn === target;
-    });
-    if (matches.length === 0) return null;
-    matches.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-    if (matches.length > 1) {
-      // eslint-disable-next-line no-console
-      console.warn(
-        `[schedule] ${matches.length} duplicate ${SCHEDULE_FILENAME} files on Canvas — picking newest (id=${matches[0].id}, created=${matches[0].created_at}). ` +
-        `Older copies (likely orphans from failed deletes) should be removed from Canvas Files.`
-      );
-    }
-    const file = matches[0];
-
-    const base = baseUrl.replace(/\/+$/, '');
-    const host = new URL(base).host;
-    const url = IS_DEV
-      ? `/api/v1/files/${file.id}`
-      : `${CORS_PROXY}/${host}/api/v1/files/${file.id}`;
-
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
-      redirect: 'follow',
-    });
-    if (!res.ok) throw new Error(`Download failed: ${res.status}`);
-
-    const text = await res.text();
-    try {
-      const json = JSON.parse(text);
-      // Canvas may return file metadata instead of content — follow the url field
-      if (json.url && json.id && !json.items) {
-        const contentRes = await fetch(json.url);
-        if (!contentRes.ok) throw new Error(`Download failed: ${contentRes.status}`);
-        return contentRes.json();
-      }
-      return json;
-    } catch {
-      throw new Error('Failed to parse schedule file');
-    }
-  },
-
   /** Get a public URL for the schedule JSON file (for student iframes). */
   async getPublicUrl(baseUrl, token, courseId) {
     return getPublicFileUrl(baseUrl, token, courseId, SCHEDULE_FILENAME);
