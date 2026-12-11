@@ -81,10 +81,6 @@ export function appStyles() {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       min-height: 22px;
     }
-    .module-header-count {
-      font-weight: 400; color: ${T.inkMid}; letter-spacing: 0.04em;
-      text-transform: none; margin-left: 8px;
-    }
 
     /* Accessibility */
     button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible {

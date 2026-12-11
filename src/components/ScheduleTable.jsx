@@ -1,6 +1,6 @@
 /**
  * ScheduleTable — the main schedule grid with column headers and day rows.
- * Renders module headers between rows and computes module duration (day counts).
+ * Renders module headers between rows.
  * Placed module headers are draggable (id `placed-module:<date>`) so an
  * instructor can move one to another day; App's handleDragEnd does the move.
  */
@@ -24,19 +24,6 @@ export default function ScheduleTable({
   const iconBtnStyleVal = { color: T.muted, padding: 2, background: 'transparent', border: 'none', cursor: 'pointer' };
   let prevKey = null;
 
-  // Compute how many non-holiday teaching days each module spans
-  const moduleDates = Object.keys(state.modules || {}).filter((d) => allDays.includes(d)).sort();
-  const moduleDayCounts = {};
-  moduleDates.forEach((mDate, mi) => {
-    const startIdx = allDays.indexOf(mDate);
-    const endIdx = mi < moduleDates.length - 1 ? allDays.indexOf(moduleDates[mi + 1]) : allDays.length;
-    let count = 0;
-    for (let i = startIdx; i < endIdx; i++) {
-      if (!state.holidays?.[allDays[i]]) count++;
-    }
-    moduleDayCounts[mDate] = count;
-  });
-
   return (
     <div style={{ background: T.paper, border: `1px solid ${T.border}`, borderRadius: 6, overflow: 'hidden' }}>
       <div className="day-row" style={{ background: T.subtle, borderBottom: `1px solid ${T.border}` }}>
@@ -59,7 +46,7 @@ export default function ScheduleTable({
         return (
           <React.Fragment key={d}>
             {title && (
-              <ModuleHeader date={d} title={title} dayCount={moduleDayCounts[d]}
+              <ModuleHeader date={d} title={title}
                             isStudent={isStudent} onRemove={() => onRemoveModule(d)} />
             )}
             <ClassDayRow
@@ -93,7 +80,7 @@ export default function ScheduleTable({
   );
 }
 
-function ModuleHeader({ date, title, dayCount, isStudent, onRemove }) {
+function ModuleHeader({ date, title, isStudent, onRemove }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `placed-module:${date}`,
     data: { type: 'placed-module', fromDate: date, title },
@@ -116,14 +103,7 @@ function ModuleHeader({ date, title, dayCount, isStudent, onRemove }) {
     >
       <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         {!isStudent && <GripVertical size={11} style={{ flexShrink: 0, opacity: 0.7 }} />}
-        <span>
-          {title}
-          {dayCount != null && (
-            <span className="module-header-count">
-              ({dayCount} {dayCount === 1 ? 'day' : 'days'})
-            </span>
-          )}
-        </span>
+        <span>{title}</span>
       </span>
       {!isStudent && (
         <button onClick={onRemove} style={iconBtnStyleVal} title="Remove module header">

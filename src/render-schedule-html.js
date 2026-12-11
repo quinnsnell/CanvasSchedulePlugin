@@ -59,19 +59,6 @@ export default function renderScheduleHtml(s, courseTitle) {
   let prevWk = null;
   let rows = '';
 
-  // Compute module day counts for published HTML
-  const pubModuleDates = Object.keys(s.modules || {}).filter((d) => days.includes(d)).sort();
-  const pubModuleDayCounts = {};
-  pubModuleDates.forEach((mDate, mi) => {
-    const startIdx = days.indexOf(mDate);
-    const endIdx = mi < pubModuleDates.length - 1 ? days.indexOf(pubModuleDates[mi + 1]) : days.length;
-    let count = 0;
-    for (let i = startIdx; i < endIdx; i++) {
-      if (!s.holidays?.[days[i]]) count++;
-    }
-    pubModuleDayCounts[mDate] = count;
-  });
-
   days.forEach((d) => {
     const dt = new Date(d + 'T00:00:00');
     const dayName = dt.toLocaleDateString('en-US', { weekday: 'long' });
@@ -95,11 +82,7 @@ export default function renderScheduleHtml(s, courseTitle) {
     // Module header row (compact: small caps mono, accent line, slim padding)
     const title = moduleTitle(s.modules?.[d]);
     if (title) {
-      const dayCount = pubModuleDayCounts[d];
-      const dayCountHtml = dayCount != null
-        ? ` <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 400; color: ${v('muted', L.muted)}; margin-left: 8px; letter-spacing: 0.02em; text-transform: none;">(${dayCount} ${dayCount === 1 ? 'day' : 'days'})</span>`
-        : '';
-      rows += `<tr><th scope="colgroup" colspan="2" style="padding: 4px 12px 4px 10px; text-align: left; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: ${v('ink-blue', L.inkBlue)}; background: ${v('ink-blue-soft', L.inkBlueSoft)}; border-top: 1px solid ${v('ink-blue', L.inkBlue)}; border-bottom: 1px solid ${v('ink-blue', L.inkBlue)}; border-left: 3px solid ${v('ink-blue', L.inkBlue)};">${title}${dayCountHtml}</th></tr>`;
+      rows += `<tr><th scope="colgroup" colspan="2" style="padding: 4px 12px 4px 10px; text-align: left; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: ${v('ink-blue', L.inkBlue)}; background: ${v('ink-blue-soft', L.inkBlueSoft)}; border-top: 1px solid ${v('ink-blue', L.inkBlue)}; border-bottom: 1px solid ${v('ink-blue', L.inkBlue)}; border-left: 3px solid ${v('ink-blue', L.inkBlue)};">${title}</th></tr>`;
     }
 
     const weekBorderStyle = isNewWeek ? `border-top: 2px solid ${v('border-strong', L.borderStrong)};` : '';
