@@ -19,7 +19,7 @@ export default function Header({
   darkMode, undoStack, redoStack,
   onToggleDark, onToggleStudent, onUndo, onRedo, onExportICal,
   onShowShiftModal, onPublish, publishing, onShareLink, lastPublishedUrl, onToggleSetup,
-  onToggleActivityLog,
+  onToggleActivityLog, onRefresh, refreshing,
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef(null);
@@ -151,6 +151,10 @@ export default function Header({
                   <ChevronRight size={16} />
                 </IconButton>
 {state.canvas.connected && state.canvas.courseId && (<>
+                  <IconButton onClick={onRefresh} disabled={refreshing}
+                    aria-label={refreshing ? 'Refreshing from Canvas…' : 'Refresh from Canvas (pull changes made in Canvas)'}>
+                    <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+                  </IconButton>
                   <IconButton onClick={onPublish} aria-label="Publish schedule to Canvas" disabled={publishing}>
                     {publishing ? <RefreshCw size={16} className="animate-spin" /> : <Upload size={16} />}
                   </IconButton>

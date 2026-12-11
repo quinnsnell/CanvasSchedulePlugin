@@ -1442,3 +1442,56 @@ describe('canvasChangesBetween', () => {
     expect(canvasChangesBetween(b, a)).toEqual([]);
   });
 });
+
+// ── mergeCanvasData (toolbar Refresh pull) ───────────────────────
+
+import { mergeCanvasData } from '../services/canvas-sync.js';
+
+describe('mergeCanvasData', () => {
+  const st = () => ({
+    setup: { startDate: '2027-01-11', endDate: '2027-01-31', classDays: ['MO', 'WE', 'FR'] },
+    canvas: { courseId: '7', modules: [{ id: 5, name: 'Old' }], assignmentGroups: {} },
+    modules: { '2027-01-11': { title: 'Old', canvasModuleId: 5 }, '2027-01-20': 'Manual' },
+    holidays: { '2027-01-18': 'MLK' },
+    items: {
+      n: { id: 'n', type: 'rich', html: '<p>note</p>' },
+      a: { id: 'a', type: 'assign', canvasId: 11, title: 'HW 1', dueDate: '2027-01-13' },
+      gone: { id: 'gone', type: 'assign', canvasId: 12, title: 'Deleted', dueDate: '2027-01-15' },
+    },
+    schedule: { '2027-01-13': ['n', 'a'], '2027-01-15': ['gone'] },
+    extraDays: [], unscheduled: [],
+  });
+  const data = {
+    assignments: [
+      { id: 11, name: 'HW 1 (renamed)', due_at: '2027-01-22T12:00:00Z', published: true },
+      { id: 13, name: 'New quiz', due_at: null, quiz_id: 4 },
+    ],
+    groups: [{ id: 1, name: 'Homework' }],
+    modules: [{ id: 5, name: 'Unit 1: New', position: 1 }],
+  };
+
+  it('pulls Canvas changes and keeps planner-owned content', () => {
+    const s = st();
+    const stats = mergeCanvasData(s, data);
+    expect(stats).toEqual({ added: 1, updated: 1, moved: 1, removed: 1 });
+    expect(s.items.a.title).toBe('HW 1 (renamed)');
+    expect(s.schedule['2027-01-13']).toEqual(['n']);           // note stays put
+    expect(s.schedule['2027-01-22']).toEqual(['a']);           // moved to Canvas date
+    expect(s.items.gone).toBeUndefined();
+    expect(s.schedule['2027-01-15']).toBeUndefined();
+    expect(s.items['cv-13']).toMatchObject({ title: 'New quiz', isQuiz: true, dueDate: null });
+    expect(s.unscheduled).toEqual(['cv-13']);
+    expect(s.modules['2027-01-11']).toEqual({ title: 'Unit 1: New', canvasModuleId: 5 });
+    expect(s.modules['2027-01-20']).toBe('Manual');
+    expect(s.holidays).toEqual({ '2027-01-18': 'MLK' });
+    expect(s.canvas.assignmentGroups[1].name).toBe('Homework');
+  });
+
+  it('is idempotent and gives new items the same id in every snapshot', () => {
+    const s1 = st(); mergeCanvasData(s1, data);
+    const s2 = structuredClone(s1); mergeCanvasData(s2, data);
+    expect(s2).toEqual(s1);
+    const other = st(); mergeCanvasData(other, data);
+    expect(Object.keys(other.items).sort()).toEqual(Object.keys(s1.items).sort());
+  });
+});

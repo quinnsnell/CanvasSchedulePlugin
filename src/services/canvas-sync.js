@@ -48,6 +48,103 @@ export function applyCourseInfo(state, course) {
 }
 
 /**
+ * Merge fresh Canvas data into a planner state without touching anything
+ * the instructor owns (notes, holidays, module placement, setup). Pure
+ * apart from mutating and returning `s`, so it can also be applied to
+ * undo/redo snapshots.
+ *
+ *  - assignments: update title/points/url/quiz/time/published/group;
+ *    relocate when Canvas's due date differs; add new ones (stable id
+ *    `cv-<canvasId>` so every snapshot agrees); remove ones deleted in
+ *    Canvas.
+ *  - assignment groups and the sidebar module list are replaced; placed
+ *    Canvas-linked module headers take Canvas's current names.
+ *
+ * @returns {{ added, updated, moved, removed }}
+ */
+export function mergeCanvasData(s, { assignments, groups, modules }) {
+  const stats = { added: 0, updated: 0, moved: 0, removed: 0 };
+  if (!s) return stats;
+  s.items = s.items || {}; s.schedule = s.schedule || {};
+  s.extraDays = s.extraDays || []; s.unscheduled = s.unscheduled || [];
+
+  if (groups) {
+    const map = {};
+    groups.forEach((g, i) => { map[g.id] = { id: g.id, name: g.name, color: GROUP_COLORS[i % GROUP_COLORS.length] }; });
+    s.canvas.assignmentGroups = map;
+  }
+  if (modules) {
+    const list = modules.slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((m) => ({ id: m.id, name: m.name }));
+    s.canvas.modules = list;
+    const byId = Object.fromEntries(list.map((m) => [m.id, m.name]));
+    Object.keys(s.modules || {}).forEach((date) => {
+      const v = s.modules[date];
+      if (v && typeof v === 'object' && v.canvasModuleId && byId[v.canvasModuleId]) {
+        s.modules[date] = { ...v, title: byId[v.canvasModuleId] };
+      }
+    });
+  }
+  if (!assignments) return stats;
+
+  const unplace = (id) => {
+    s.unscheduled = s.unscheduled.filter((x) => x !== id);
+    Object.keys(s.schedule).forEach((d) => {
+      s.schedule[d] = s.schedule[d].filter((x) => x !== id);
+      if (s.schedule[d].length === 0) delete s.schedule[d];
+    });
+  };
+  const place = (id, due) => {
+    if (due) {
+      const teaching = new Set(generateClassDays(s.setup.startDate, s.setup.endDate, s.setup.classDays));
+      if (!teaching.has(due) && !s.extraDays.includes(due)) s.extraDays.push(due);
+      s.schedule[due] = s.schedule[due] || [];
+      if (!s.schedule[due].includes(id)) s.schedule[due].push(id);
+    } else if (!s.unscheduled.includes(id)) {
+      s.unscheduled.push(id);
+    }
+  };
+
+  const byCanvasId = new Map();
+  Object.values(s.items).forEach((it) => { if (it.type === 'assign' && it.canvasId) byCanvasId.set(it.canvasId, it); });
+  const seen = new Set();
+
+  assignments.forEach((a) => {
+    seen.add(a.id);
+    const fields = {
+      title: a.name, points: a.points_possible || 0, htmlUrl: a.html_url,
+      isQuiz: assignmentIsQuiz(a), dueTime: dueTimeFromCanvas(a.due_at),
+      published: !!a.published,
+    };
+    const due = a.due_at ? localDateStr(a.due_at) : null;
+    const existing = byCanvasId.get(a.id);
+    if (existing) {
+      Object.assign(existing, fields);
+      if (a.assignment_group_id) existing.groupId = a.assignment_group_id;
+      if (due && due !== existing.dueDate) {
+        unplace(existing.id);
+        existing.dueDate = due;
+        place(existing.id, due);
+        stats.moved++;
+      }
+      stats.updated++;
+      return;
+    }
+    const id = `cv-${a.id}`;
+    s.items[id] = { id, type: 'assign', canvasId: a.id, ...fields, dueDate: due, groupId: a.assignment_group_id || null };
+    place(id, due);
+    stats.added++;
+  });
+
+  for (const [canvasId, it] of byCanvasId) {
+    if (seen.has(canvasId)) continue;
+    unplace(it.id);
+    delete s.items[it.id];
+    stats.removed++;
+  }
+  return stats;
+}
+
+/**
  * Build the four canvas-sync handlers bound to the given dependencies.
  *
  * @param {object} deps
@@ -58,7 +155,7 @@ export function applyCourseInfo(state, course) {
  * @param {(b: boolean) => void} deps.setRefreshing
  * @param {() => object} deps.freshState - factory for an empty state shape
  */
-export function createCanvasSync({ stateRef, updateState, setState, showToast, setRefreshing, freshState }) {
+export function createCanvasSync({ stateRef, updateState, setState, showToast, setRefreshing, freshState, rebaseHistory }) {
 
   /** Authenticate against Canvas, list teacher courses, populate state.canvas. */
   const connectCanvas = async (baseUrl, token) => {
@@ -208,6 +305,7 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
     } catch { /* no published schedule yet */ }
 
     let list = [];
+    let listOk = false;
     let groups = [];
     let canvasModules = [];
     let course = null;
@@ -218,6 +316,7 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
         CanvasAPI.listModules(s0.canvas.baseUrl, s0.canvas.token, s0.canvas.courseId).catch(() => []),
         CanvasAPI.getCourse(s0.canvas.baseUrl, s0.canvas.token, s0.canvas.courseId).catch(() => null),
       ]);
+      listOk = Array.isArray(list);
     } catch (e) {
       if (!published) { showToast(`Refresh failed: ${e.message}`, 'err'); setRefreshing(false); return; }
     }
@@ -315,10 +414,29 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
         added++;
       });
 
+      // Drop assignments deleted in Canvas (e.g. by another tool) — the
+      // published snapshot still lists them. Only when the list fetch
+      // succeeded, so a failed request can't wipe the schedule.
+      let removed = 0;
+      if (listOk) {
+        const live = new Set(list.map((a) => a.id));
+        Object.values(s.items).forEach((it) => {
+          if (it.type !== 'assign' || !it.canvasId || live.has(it.canvasId)) return;
+          s.unscheduled = (s.unscheduled || []).filter((x) => x !== it.id);
+          Object.keys(s.schedule).forEach((d) => {
+            s.schedule[d] = s.schedule[d].filter((x) => x !== it.id);
+            if (s.schedule[d].length === 0) delete s.schedule[d];
+          });
+          delete s.items[it.id];
+          removed++;
+        });
+      }
+
       const parts = [];
       if (published) parts.push('loaded schedule');
       if (added) parts.push(`${added} new`);
       if (updated) parts.push(`${updated} updated`);
+      if (removed) parts.push(`${removed} removed (deleted in Canvas)`);
       if (autoAdded) parts.push(`+${autoAdded} dates`);
       s.loadedAt = new Date().toISOString();
       showToast(parts.length ? `Refreshed: ${parts.join(', ')}` : 'No changes');
@@ -327,5 +445,59 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
     setRefreshing(false);
   };
 
-  return { connectCanvas, switchCourse, syncFromCanvas, refreshFromCanvas };
+  /**
+   * Non-destructive pull (toolbar Refresh button): bring in changes made
+   * directly in Canvas — or by other tools — without reloading the
+   * published snapshot, so unpublished planner work is kept. The same
+   * merge is applied to undo/redo history so a later undo doesn't push
+   * stale Canvas values back.
+   */
+  const pullFromCanvas = async () => {
+    const s0 = stateRef.current;
+    if (!s0?.canvas?.connected || !s0.canvas.courseId) {
+      showToast('Connect Canvas and pick a course first', 'err');
+      return;
+    }
+    const { baseUrl, token, courseId } = s0.canvas;
+    setRefreshing(true);
+    let data;
+    try {
+      const [assignments, groups, modules] = await Promise.all([
+        CanvasAPI.listAssignments(baseUrl, token, courseId),
+        CanvasAPI.listAssignmentGroups(baseUrl, token, courseId).catch(() => null),
+        CanvasAPI.listModules(baseUrl, token, courseId).catch(() => null),
+      ]);
+      data = {
+        assignments: Array.isArray(assignments) ? assignments : null,
+        groups: Array.isArray(groups) ? groups : null,
+        modules: Array.isArray(modules) ? modules : null,
+      };
+    } catch (e) {
+      showToast(`Refresh failed: ${e.message}`, 'err');
+      setRefreshing(false);
+      return;
+    }
+    if (stateRef.current?.canvas?.courseId !== courseId) { setRefreshing(false); return; } // switched mid-fetch
+
+    // Count changes against the current state now (the updater below runs
+    // later, inside React's state queue) so the toast is accurate.
+    const stats = mergeCanvasData(structuredClone(stateRef.current), data);
+    updateState((s) => {
+      mergeCanvasData(s, data);
+      s.loadedAt = new Date().toISOString();
+      return s;
+    }, true);
+    rebaseHistory?.((snap) => {
+      if (String(snap?.canvas?.courseId) === String(courseId)) mergeCanvasData(snap, data);
+      return snap;
+    });
+    setRefreshing(false);
+    const parts = [];
+    if (stats.added) parts.push(`${stats.added} new`);
+    if (stats.moved) parts.push(`${stats.moved} moved`);
+    if (stats.removed) parts.push(`${stats.removed} removed`);
+    showToast(parts.length ? `Refreshed from Canvas: ${parts.join(', ')}` : 'Refreshed from Canvas — up to date');
+  };
+
+  return { connectCanvas, switchCourse, syncFromCanvas, refreshFromCanvas, pullFromCanvas };
 }

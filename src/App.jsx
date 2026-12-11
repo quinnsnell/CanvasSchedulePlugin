@@ -134,7 +134,7 @@ export default function ClassPlannerApp() {
   // ── Core state ─────────────────────────────────────────────────
   const {
     state, setState, updateState,
-    undo: undoState, redo: redoState,
+    undo: undoState, redo: redoState, rebaseHistory,
     undoStack, redoStack,
   } = useUndoableState(null);
   const [loaded, setLoaded] = useState(false);
@@ -329,10 +329,10 @@ export default function ClassPlannerApp() {
   const moveModuleRef = useRef(null);
 
   const canvasSync = useMemo(
-    () => createCanvasSync({ stateRef, updateState, setState, showToast, setRefreshing, freshState }),
-    [updateState, setState, showToast]
+    () => createCanvasSync({ stateRef, updateState, setState, showToast, setRefreshing, freshState, rebaseHistory }),
+    [updateState, setState, showToast, rebaseHistory]
   );
-  const { connectCanvas, switchCourse, syncFromCanvas, refreshFromCanvas } = canvasSync;
+  const { connectCanvas, switchCourse, syncFromCanvas, refreshFromCanvas, pullFromCanvas } = canvasSync;
   syncRef.current = syncFromCanvas;
 
   const courseClone = useMemo(
@@ -1266,6 +1266,7 @@ export default function ClassPlannerApp() {
         onToggleDark={() => setDarkMode((d) => !d)}
         onToggleStudent={() => updateState((s) => { s.studentView = !s.studentView; return s; })}
         onUndo={undo} onRedo={redo} onExportICal={exportICal}
+        onRefresh={pullFromCanvas} refreshing={refreshing}
         onShowShiftModal={() => setShowShiftModal(true)}
         onPublish={publishToCanvas} publishing={publishing}
         onShareLink={copyShareLink} lastPublishedUrl={lastPublishedUrl}
