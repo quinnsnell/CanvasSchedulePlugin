@@ -9,10 +9,16 @@
  *
  * A semester calendar sits beside the table (plain tables + inline
  * styles, since Canvas sanitizes Page HTML). Due days are colored by
- * assignment / quiz / test, banded when several kinds share a day. The
- * layout is an inline-styled wrapping flex row, so it needs no <style>:
- * on narrow screens the calendar wraps below the schedule, and if Canvas
- * strips the flex styles it simply falls below the schedule too.
+ * assignment / quiz / test, banded when several kinds share a day.
+ *
+ * Layout needs no <style> (Canvas strips it). The calendar comes first in
+ * the HTML inside a wrapping, row-reversed flex row:
+ *   - wide: calendar on the right of the schedule;
+ *   - narrow (phones): calendar wraps onto its own line above the
+ *     schedule, full width, with months two across to keep it short;
+ *   - flex stripped: plain block flow, calendar above the schedule.
+ * Flex-grow 100 vs 1 keeps the calendar at ~220px beside the table but
+ * lets it fill the line when it wraps.
  */
 
 import { LIGHT, DARK } from './theme.js';
@@ -142,8 +148,9 @@ export default function renderScheduleHtml(s, courseTitle) {
 
   return `${darkStyleBlock}
   <div class="schedule-wrap" style="max-width: 1152px; margin: 0 auto;">
-    <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px;">
-    <div style="flex: 1 1 480px; min-width: 0; overflow-x: auto;">
+    <div style="display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: flex-start; gap: 16px;">
+    ${calendarHtml}
+    <div style="flex: 100 1 480px; min-width: 0; overflow-x: auto;">
     <table style="width: 100%; border-collapse: collapse; border: 1px solid ${v('border', L.border)}; border-radius: 6px; overflow: hidden; font-family: -apple-system, system-ui, sans-serif; color: ${v('ink', L.ink)};">
       <caption style="text-align: left; padding: 12px 16px 6px; font-family: Georgia, serif; font-size: 18px; font-weight: 600; color: ${v('ink', L.ink)}; caption-side: top;">
         ${courseTitle || 'Course Schedule'}
@@ -164,7 +171,6 @@ export default function renderScheduleHtml(s, courseTitle) {
       <tbody>${rows}</tbody>
     </table>
     </div>
-    ${calendarHtml}
     </div>
   </div>`;
 }
@@ -200,7 +206,7 @@ function renderCalendarHtml(s, teaching, v, L) {
         const dd = due[date];
         const holiday = s.holidays?.[date];
         const tip = [holiday ? `No class: ${holiday}` : null, ...(dd?.titles || [])].filter(Boolean).join('; ');
-        let style = `padding: 0; height: 24px; width: 28px; text-align: center; ${mono} font-size: 12px; line-height: 24px; border: 2px solid ${v('paper', L.paper)};`;
+        let style = `padding: 0; height: 24px; text-align: center; ${mono} font-size: 12px; line-height: 24px; border: 2px solid ${v('paper', L.paper)};`;
         if (dd) {
           const colors = dd.kinds.map((k) => color[k]);
           style += ` background-color: ${colors[0]}; background-image: ${colors.length > 1 ? bandGradient(colors) : 'none'}; color: #fff; font-weight: 700; text-shadow: 0 0 3px #000;`;
@@ -216,14 +222,14 @@ function renderCalendarHtml(s, teaching, v, L) {
       }).join('') + '</tr>';
     }
     const head = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((h) => `<th scope="col" style="padding: 0; ${mono} font-size: 12px; font-weight: 400; color: ${v('muted', L.muted)}; text-align: center;">${h}</th>`).join('');
-    return `<table style="border-collapse: collapse; margin: 0 0 12px 0; width: 100%;">
+    return `<div style="flex: 1 1 150px; min-width: 0;"><table style="border-collapse: collapse; margin: 0 0 12px 0; width: 100%;">
       <caption style="text-align: left; padding: 0 0 4px 2px; font-family: Georgia, serif; font-size: 15px; font-weight: 600; color: ${v('ink', L.ink)};">${name}</caption>
-      <thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+      <thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   }).join('');
 
-  return `<div class="schedule-cal" style="flex: 0 0 220px; max-width: 100%; box-sizing: border-box; margin: 0 0 16px 0; padding: 12px; border: 1px solid #000; border-radius: 6px; background: ${v('paper', L.paper)};">
+  return `<div class="schedule-cal" style="flex: 1 1 220px; max-width: 100%; box-sizing: border-box; margin: 0 0 16px 0; padding: 12px; border: 1px solid #000; border-radius: 6px; background: ${v('paper', L.paper)};">
     <h3 style="margin: 0 0 8px 0; font-family: Georgia, serif; font-size: 16px; font-weight: 600; color: ${v('ink', L.ink)};">Semester calendar</h3>
     <div style="margin-bottom: 8px;">${legend}</div>
-    ${monthTables}
+    <div style="display: flex; flex-wrap: wrap; column-gap: 16px;">${monthTables}</div>
   </div>`;
 }
