@@ -27,7 +27,16 @@ export function appStyles() {
     .planner-shell { padding: 16px; }
     .planner-main { display: grid; grid-template-columns: 1fr; gap: 1.5rem; }
     @media (min-width: 640px)  { .planner-shell { padding: 24px; } }
-    @media (min-width: 1024px) { .planner-main.with-sidebar { grid-template-columns: 1fr 280px; } }
+    @media (min-width: 1024px) {
+      .planner-main.with-sidebar { grid-template-columns: 1fr 280px; }
+      /* Sidebar floats beside the schedule while it scrolls, so modules
+         and the calendar stay in reach. Scrolls on its own if taller. */
+      .planner-sidebar {
+        position: sticky; top: 16px; align-self: start;
+        max-height: calc(100vh - 32px); overflow-y: auto;
+        overscroll-behavior: contain; padding-right: 10px;
+      }
+    }
 
     .day-row { display: grid; grid-template-columns: 92px 1fr; }
     @media (min-width: 640px) { .day-row { grid-template-columns: 170px 1fr; } }

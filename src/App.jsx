@@ -53,6 +53,7 @@ import UnpublishedBadge from './components/UnpublishedBadge.jsx';
 import { PublishBanner, ActivityLog } from './components/PublishBanner.jsx';
 import UnscheduledZone from './components/UnscheduledZone.jsx';
 import ModuleSidebar from './components/ModuleSidebar.jsx';
+import SemesterCalendar from './components/SemesterCalendar.jsx';
 import { DragOverlayCard } from './components/ItemCard.jsx';
 import { SetupPanel, ShiftModal, ConflictModal, RecurringModal, EmptyState } from './components/panels/index.js';
 import { appStyles } from './styles.js';
@@ -1211,7 +1212,7 @@ export default function ClassPlannerApp() {
         </section>
 
         {!isStudent && (
-          <aside style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <aside className="planner-sidebar" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {(state.canvas?.modules || []).length > 0 && (
               <ModuleSidebar
                 modules={state.canvas.modules}
@@ -1232,6 +1233,7 @@ export default function ClassPlannerApp() {
                 autoEditId={autoEditId} clearAutoEdit={() => setAutoEditId(null)}
               />
             </div>
+            <SemesterCalendar state={state} allDaysSet={allDaysSet} teachingSet={teachingSet} />
           </aside>
         )}
       </main>

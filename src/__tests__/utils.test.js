@@ -1324,3 +1324,28 @@ describe('assignmentIsQuiz', () => {
     expect(assignmentIsQuiz({ quiz_id: '' })).toBe(false);
   });
 });
+
+// ── itemKind ─────────────────────────────────────────────────────
+
+import { itemKind } from '../utils.js';
+
+describe('itemKind', () => {
+  const groups = { 7: { name: 'Exams' }, 8: { name: 'Homework' } };
+  it('returns null for notes and missing items', () => {
+    expect(itemKind({ type: 'rich' })).toBe(null);
+    expect(itemKind(undefined)).toBe(null);
+  });
+  it('classifies plain assignments and quizzes', () => {
+    expect(itemKind({ type: 'assign', title: 'HW 3', groupId: 8 }, groups)).toBe('assign');
+    expect(itemKind({ type: 'assign', title: 'Reading check', isQuiz: true }, groups)).toBe('quiz');
+  });
+  it('treats exam-like titles or groups as tests, even when built as quizzes', () => {
+    expect(itemKind({ type: 'assign', title: 'Midterm 1', isQuiz: true }, groups)).toBe('test');
+    expect(itemKind({ type: 'assign', title: 'Final Exam' }, groups)).toBe('test');
+    expect(itemKind({ type: 'assign', title: 'Unit 2', groupId: 7 }, groups)).toBe('test');
+  });
+  it('does not match words that merely contain test', () => {
+    expect(itemKind({ type: 'assign', title: 'Contest entry' }, groups)).toBe('assign');
+    expect(itemKind({ type: 'assign', title: 'Testing lab' }, groups)).toBe('assign');
+  });
+});

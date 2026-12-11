@@ -55,6 +55,7 @@ The app exists because Canvas's native syllabus and calendar pages don't offer a
     │   ├── csv.js              # parseCSV with quoted-field handling
     │   ├── link-rewrite.js     # rewriteEmbeddedLinks for course-copy
     │   ├── template.js         # exportTemplate + importTemplate
+    │   ├── item-kind.js        # itemKind(): 'assign' | 'quiz' | 'test' for calendar colors
     │   ├── store.js            # Store: per-course localStorage persistence
     │   └── debug.js            # debugLog gated on import.meta.env.DEV
     ├── hooks/
@@ -71,6 +72,9 @@ The app exists because Canvas's native syllabus and calendar pages don't offer a
         ├── ItemCard.jsx        # Assignment/note card + DragOverlayCard
         ├── RichEditor.jsx      # contentEditable + toolbar + Canvas link picker
         ├── UnscheduledZone.jsx # Sidebar drop target
+        ├── ModuleSidebar.jsx   # Draggable Canvas module pills (collapsible)
+        ├── SemesterCalendar.jsx # Month grids, days colored by assignment/quiz/test due
+        ├── SidebarSection.jsx  # Collapsible sidebar block, open state in localStorage
         ├── PublishBanner.jsx   # Publish success banner + ActivityLog
         └── panels/             # One file per panel/modal + barrel index.js
             ├── SetupPanel.jsx

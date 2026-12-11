@@ -23,6 +23,8 @@ export const LIGHT = {
   focusRing: '#1F3A60',
   successBg: '#e8f5e9', successBorder: '#a5d6a7',
   errorBg: '#fbe9e7', errorBorder: '#ef9a9a',
+  // Semester calendar due-day colors: distinct hues so a 3-band day reads at a glance.
+  calAssign: '#2F5C9A', calQuiz: '#C98A1B', calTest: '#A8322A',
 };
 
 // ── Dark palette ───────────────────────────────────────────────
@@ -39,6 +41,7 @@ export const DARK = {
   focusRing: '#6BA3D6',
   successBg: '#1a2e1a', successBorder: '#3a5a3a',
   errorBg: '#2e1a1a', errorBorder: '#5a3a3a',
+  calAssign: '#4F84D0', calQuiz: '#C7922E', calTest: '#D0533F',
 };
 
 /** Active palette — reassigned by setTheme(). Import this in any module. */

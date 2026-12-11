@@ -24,4 +24,6 @@ export { exportTemplate, importTemplate } from './utils/template.js';
 
 export { moduleTitle, moduleCanvasId } from './utils/modules.js';
 
+export { itemKind } from './utils/item-kind.js';
+
 export { Store } from './utils/store.js';

@@ -5,6 +5,7 @@
  * route it to a date-drop instead of treating it as a planner item.
  * Pills that are already placed somewhere on the schedule render in a
  * dim/checked state so the instructor sees what's still unplaced.
+ * The list is collapsible (state remembered) via SidebarSection.
  */
 
 import React from 'react';
@@ -12,6 +13,7 @@ import { useDraggable } from '@dnd-kit/core';
 import { Check, Boxes, GripVertical } from 'lucide-react';
 import { T, FONT_MONO } from '../theme.js';
 import { moduleCanvasId } from '../utils.js';
+import SidebarSection from './SidebarSection.jsx';
 
 export default function ModuleSidebar({ modules, placedModules, isStudent }) {
   if (!modules || modules.length === 0) return null;
@@ -23,15 +25,11 @@ export default function ModuleSidebar({ modules, placedModules, isStudent }) {
       .filter(Boolean)
   );
 
+  const unplaced = modules.filter((m) => !placedIds.has(m.id)).length;
+
   return (
-    <div>
-      <div style={{
-        fontFamily: FONT_MONO, fontSize: '10px', letterSpacing: '0.2em',
-        textTransform: 'uppercase', color: T.muted, marginBottom: 8,
-        display: 'flex', alignItems: 'center', gap: 6,
-      }}>
-        <Boxes size={11} /> Canvas Modules
-      </div>
+    <SidebarSection id="modules" title="Canvas Modules" icon={<Boxes size={11} />}
+                    count={unplaced ? `${unplaced} unplaced` : 'all placed'}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         {modules.map((m) => (
           <ModulePill
@@ -51,7 +49,7 @@ export default function ModuleSidebar({ modules, placedModules, isStudent }) {
           Unplaced modules don't appear on the student schedule.
         </p>
       )}
-    </div>
+    </SidebarSection>
   );
 }
 
