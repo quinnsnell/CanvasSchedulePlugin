@@ -1385,3 +1385,60 @@ describe('groupCoursesByTerm', () => {
     expect(groups[0].courses.map((c) => c.id)).toEqual([4, 3]);
   });
 });
+
+// ── canvasChangesBetween (undo/redo → Canvas) ────────────────────
+
+import { canvasChangesBetween, dueAtFor } from '../utils/canvas-diff.js';
+
+describe('canvasChangesBetween', () => {
+  const base = () => ({
+    canvas: { courseId: '7', modules: [{ id: 5, name: 'Unit 2' }] },
+    modules: { '2027-02-01': { title: 'Unit 2', canvasModuleId: 5 }, '2027-01-11': 'Manual' },
+    items: {
+      a: { id: 'a', type: 'assign', canvasId: 11, title: 'HW 1', dueDate: '2027-01-15', dueTime: null, published: true },
+      n: { id: 'n', type: 'rich', html: '<p>x</p>' },
+      local: { id: 'local', type: 'assign', title: 'No canvas', dueDate: '2027-01-20' },
+    },
+  });
+
+  it('is empty when nothing Canvas-synced changed', () => {
+    const b = base(); const a = base();
+    a.modules['2027-01-11'] = 'Manual renamed';
+    a.items.n.html = '<p>y</p>';
+    a.items.local.dueDate = '2027-01-22';
+    expect(canvasChangesBetween(b, a)).toEqual([]);
+  });
+
+  it('reports module renames, titles, due moves and publish flips', () => {
+    const b = base(); const a = base();
+    a.modules['2027-02-01'] = { title: 'Unit 2: Logic', canvasModuleId: 5 };
+    a.canvas.modules = [{ id: 5, name: 'Unit 2: Logic' }];
+    a.items.a = { ...a.items.a, title: 'HW 1b', dueDate: '2027-01-18', published: false };
+    expect(canvasChangesBetween(b, a)).toEqual([
+      { kind: 'moduleName', canvasId: 5, name: 'Unit 2: Logic' },
+      { kind: 'title', canvasId: 11, title: 'HW 1b' },
+      { kind: 'due', canvasId: 11, dueAt: dueAtFor('2027-01-18', null) },
+      { kind: 'published', canvasId: 11, published: false },
+    ]);
+  });
+
+  it('treats a due-time change as a due change', () => {
+    const b = base(); const a = base();
+    a.items.a.dueTime = '09:00';
+    expect(canvasChangesBetween(b, a)).toEqual([{ kind: 'due', canvasId: 11, dueAt: dueAtFor('2027-01-15', '09:00') }]);
+  });
+
+  it('skips items missing from one side and states from different courses', () => {
+    const b = base(); const a = base();
+    delete b.items.a;
+    expect(canvasChangesBetween(b, a)).toEqual([]);
+    const c = base(); c.canvas.courseId = '8'; c.items.a.title = 'Other';
+    expect(canvasChangesBetween(base(), c)).toEqual([]);
+  });
+
+  it('does not push a cleared due date (moving to Unscheduled keeps Canvas date)', () => {
+    const b = base(); const a = base();
+    a.items.a.dueDate = null;
+    expect(canvasChangesBetween(b, a)).toEqual([]);
+  });
+});

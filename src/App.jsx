@@ -41,6 +41,7 @@ import {
 } from './utils.js';
 import { CanvasAPI, uploadIcalFeed } from './canvas-api.js';
 import { debugLog } from './utils/debug.js';
+import { canvasChangesBetween } from './utils/canvas-diff.js';
 import useToast from './hooks/use-toast.js';
 import useUndoableState from './hooks/use-undoable-state.js';
 import { createCanvasSync, applyCourseInfo } from './services/canvas-sync.js';
@@ -514,17 +515,43 @@ export default function ClassPlannerApp() {
 
   // Wrap the hook's undo/redo with toast feedback. Check stack depth
   // before firing so the toast doesn't appear when there's nothing to do.
+  //
+  // Undo/redo swap in a whole earlier/later state, bypassing the edit
+  // handlers that push changes to Canvas. Diff the two states and replay
+  // the Canvas-synced fields so Canvas follows (see utils/canvas-diff.js).
+  const syncUndoToCanvas = async (from, to, label) => {
+    const changes = canvasChangesBetween(from, to);
+    const { connected, baseUrl, token, courseId } = to?.canvas || {};
+    if (changes.length === 0 || !connected || !token || !courseId) {
+      showToast(label);
+      return;
+    }
+    let failed = 0; let lastError = '';
+    for (const c of changes) {
+      try {
+        if (c.kind === 'moduleName') await CanvasAPI.renameModule(baseUrl, token, courseId, c.canvasId, c.name);
+        else if (c.kind === 'title') await CanvasAPI.renameAssignment(baseUrl, token, courseId, c.canvasId, c.title);
+        else if (c.kind === 'due') await CanvasAPI.moveDueDate(baseUrl, token, courseId, c.canvasId, c.dueAt);
+        else if (c.kind === 'published') await CanvasAPI.setPublished(baseUrl, token, courseId, c.canvasId, c.published);
+      } catch (e) { failed++; lastError = e.message; }
+    }
+    if (failed) showToast(`${label} here, but ${failed} Canvas update${failed === 1 ? '' : 's'} failed: ${lastError}`, 'err');
+    else showToast(`${label} (and in Canvas)`);
+  };
+
   const undo = () => {
     if (undoStack.length === 0) return;
+    const to = undoStack[undoStack.length - 1];
     undoState();
-    showToast('Undone');
+    syncUndoToCanvas(state, to, 'Undone');
   };
   undoRef.current = undo;
 
   const redo = () => {
     if (redoStack.length === 0) return;
+    const to = redoStack[redoStack.length - 1];
     redoState();
-    showToast('Redone');
+    syncUndoToCanvas(state, to, 'Redone');
   };
   redoRef.current = redo;
 
