@@ -1555,3 +1555,49 @@ describe('noteTextToHtml mixed blocks', () => {
       .toBe('<p>Bring <strong>laptops</strong></p><ul><li>one</li><li>two</li></ul><p>Thanks</p>');
   });
 });
+
+// ── planner inbox delete requests ────────────────────────────────
+
+import { planInboxDeletes, removeNotes } from '../utils/planner-inbox.js';
+
+describe('inbox delete requests', () => {
+  const st = () => ({
+    items: {
+      n1: { id: 'n1', type: 'rich', html: '<p>Read ch. 3</p>' },
+      n2: { id: 'n2', type: 'rich', html: '<p>Edited locally</p>' },
+      a: { id: 'a', type: 'assign', title: 'HW', canvasId: 9 },
+    },
+    schedule: { '2027-01-13': ['n1', 'a'], '2027-01-15': ['n2'] }, unscheduled: [], extraDays: [],
+  });
+  const inbox = { notes: [
+    { id: 'd1', op: 'delete', item_id: 'n1', expect_html: '<p>Read ch. 3</p>' },
+    { id: 'd2', op: 'delete', item_id: 'n2', expect_html: '<p>Original</p>' },
+    { id: 'd3', op: 'delete', item_id: 'a', expect_html: '' },
+    { id: 'd4', op: 'delete', item_id: 'gone', expect_html: '<p>x</p>' },
+  ] };
+
+  it('deletes only unedited notes, never assignments', () => {
+    const s = st();
+    expect(planInboxDeletes(s, inbox)).toEqual({ remove: ['n1'], edited: ['n2'], notNote: ['a'], missing: 1 });
+    expect(removeNotes(s, ['n1', 'a'])).toBe(1);
+    expect(s.items.n1).toBeUndefined();
+    expect(s.items.a).toBeDefined();
+    expect(s.schedule['2027-01-13']).toEqual(['a']);
+  });
+
+  it('skips requests handled on an earlier refresh', () => {
+    expect(planInboxDeletes(st(), inbox, new Set(['d1', 'd2', 'd3', 'd4']))).toEqual({ remove: [], edited: [], notNote: [], missing: 0 });
+  });
+
+  it('marks delete requests applied without touching notes, and can delete a note added in the same batch', () => {
+    const s = st();
+    const r = applyPlannerInbox(s, { notes: [
+      { id: 'x1', date: '2027-01-13', text: 'Temp' },
+      { id: 'x2', op: 'delete', item_id: 'inbox-x1', expect_html: '<p>Temp</p>' },
+    ] }, ['2027-01-13']);
+    expect(r.added).toBe(1);
+    expect(s.inboxApplied.sort()).toEqual(['x1', 'x2']);
+    const plan = planInboxDeletes(s, { notes: [{ id: 'x2', op: 'delete', item_id: 'inbox-x1', expect_html: '<p>Temp</p>' }] });
+    expect(plan.remove).toEqual(['inbox-x1']);
+  });
+});

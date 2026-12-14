@@ -9,9 +9,14 @@
  *     "version": 1,
  *     "notes": [
  *       { "id": "<unique>", "date": "YYYY-MM-DD", "text": "markdown-lite",
- *         "position": "end" | "start", "created_at": "<ISO>" }
+ *         "position": "end" | "start", "created_at": "<ISO>" },
+ *       { "id": "<unique>", "op": "delete", "item_id": "<planner item id>",
+ *         "expect_html": "<note html as published>", "date": "YYYY-MM-DD" }
  *     ]
  *   }
+ * Entries without "op" are adds. Deletes only remove notes (never
+ * assignments) whose HTML still matches what Claude saw, and run as their
+ * own undo step.
  *
  * Notes are text, not HTML: anyone who can write course files could plant
  * this file, and the planner holds a Canvas token, so the planner renders
@@ -91,9 +96,14 @@ export function noteTextToHtml(text) {
 /** Planner item id for an inbox note (stable across snapshots). */
 export const inboxItemId = (noteId) => `inbox-${String(noteId).replace(/[^\w-]/g, '').slice(0, 64)}`;
 
+/** True for an inbox entry asking the planner to delete a note. */
+export const isDeleteOp = (n) => n?.op === 'delete';
+
 /**
- * Place inbox notes that haven't been applied yet. Mutates and returns
- * stats; safe to call repeatedly with the same inbox.
+ * Place inbox notes that haven't been applied yet, and mark delete
+ * requests as handled (the deletion itself is a separate, undoable step —
+ * see planInboxDeletes). Mutates and returns stats; safe to call
+ * repeatedly with the same inbox.
  * @returns {{ added: number, dates: string[], skipped: number }}
  */
 export function applyPlannerInbox(s, inbox, teachingDays = []) {
@@ -108,6 +118,8 @@ export function applyPlannerInbox(s, inbox, teachingDays = []) {
   for (const n of notes) {
     if (!n || typeof n.id !== 'string' || !n.id) { stats.skipped++; continue; }
     if (applied.has(n.id)) continue;
+    if (isDeleteOp(n)) { applied.add(n.id); continue; }
+    if (n.op && n.op !== 'add') { stats.skipped++; continue; } // from a newer toolkit
     if (!DATE_RE.test(n.date || '') || typeof n.text !== 'string' || !n.text.trim()) { stats.skipped++; continue; }
     const id = inboxItemId(n.id);
     s.items[id] = { id, type: 'rich', html: noteTextToHtml(n.text) };
@@ -120,4 +132,43 @@ export function applyPlannerInbox(s, inbox, teachingDays = []) {
   }
   s.inboxApplied = [...applied];
   return stats;
+}
+
+/**
+ * Work out which delete requests to carry out. A request names the
+ * planner item (`item_id`) and the note's HTML as Claude saw it in the
+ * published schedule (`expect_html`). Only notes are deleted, never
+ * assignments, and a note edited since then is left alone so Claude
+ * can't throw away edits it hasn't seen.
+ *
+ * @param alreadyApplied ids handled on an earlier refresh (skipped)
+ * @returns {{ remove: string[], edited: string[], notNote: string[], missing: number }}
+ */
+export function planInboxDeletes(s, inbox, alreadyApplied = new Set()) {
+  const plan = { remove: [], edited: [], notNote: [], missing: 0 };
+  for (const n of (Array.isArray(inbox?.notes) ? inbox.notes : [])) {
+    if (!isDeleteOp(n) || typeof n.id !== 'string' || alreadyApplied.has(n.id)) continue;
+    const it = s?.items?.[n.item_id];
+    if (!it) { plan.missing++; continue; }
+    if (it.type !== 'rich') { plan.notNote.push(n.item_id); continue; }
+    if (typeof n.expect_html !== 'string' || it.html !== n.expect_html) { plan.edited.push(n.item_id); continue; }
+    if (!plan.remove.includes(n.item_id)) plan.remove.push(n.item_id);
+  }
+  return plan;
+}
+
+/** Remove note items (rich only) from items, schedule and unscheduled. */
+export function removeNotes(s, ids) {
+  let n = 0;
+  for (const id of ids) {
+    if (s.items?.[id]?.type !== 'rich') continue;
+    delete s.items[id];
+    s.unscheduled = (s.unscheduled || []).filter((x) => x !== id);
+    for (const d of Object.keys(s.schedule || {})) {
+      s.schedule[d] = s.schedule[d].filter((x) => x !== id);
+      if (s.schedule[d].length === 0) delete s.schedule[d];
+    }
+    n++;
+  }
+  return n;
 }

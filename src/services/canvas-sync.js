@@ -18,7 +18,7 @@ import { localDateStr, localTimeStr, generateClassDays } from '../utils/dates.js
 import { Store } from '../utils/store.js';
 import { courseFromCanvas } from '../utils/courses.js';
 import { GROUP_COLORS } from '../theme.js';
-import { applyPlannerInbox } from '../utils/planner-inbox.js';
+import { applyPlannerInbox, planInboxDeletes, removeNotes } from '../utils/planner-inbox.js';
 import { debugWarn } from '../utils/debug.js';
 
 /**
@@ -496,7 +496,12 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
       const n = applyPlannerInbox(st, data.inbox, teaching);
       return { ...m, notes: n.added };
     };
-    const stats = apply(structuredClone(stateRef.current));
+    const appliedBefore = new Set(stateRef.current?.inboxApplied || []);
+    const preview = structuredClone(stateRef.current);
+    const stats = apply(preview);
+    // Delete requests: plan against the state after this refresh's adds
+    // (so "add then delete" in one batch works).
+    const del = planInboxDeletes(preview, data.inbox, appliedBefore);
     updateState((s) => {
       apply(s);
       s.loadedAt = new Date().toISOString();
@@ -506,6 +511,12 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
       if (String(snap?.canvas?.courseId) === String(courseId)) apply(snap);
       return snap;
     });
+    // The deletions are their own undo step, so one Undo restores notes
+    // Claude removed. Their request ids are already in inboxApplied (set
+    // above, outside undo), so an Undo doesn't make them run again.
+    if (del.remove.length) {
+      updateState((s) => { removeNotes(s, del.remove); return s; });
+    }
     // Clean the inbox now that its notes are in the planner. Failure is
     // harmless: inboxApplied keeps them from being added twice.
     const processed = (data.inbox?.notes || []).map((n) => n?.id).filter((id) => typeof id === 'string');
@@ -519,7 +530,12 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
     if (stats.moved) parts.push(`${stats.moved} moved`);
     if (stats.removed) parts.push(`${stats.removed} removed`);
     if (stats.notes) parts.push(`${stats.notes} note${stats.notes === 1 ? '' : 's'} added`);
-    showToast(parts.length ? `Refreshed from Canvas: ${parts.join(', ')}` : 'Refreshed from Canvas — up to date');
+    if (del.remove.length) parts.push(`${del.remove.length} note${del.remove.length === 1 ? '' : 's'} deleted (Undo restores)`);
+    const ed = del.edited.length; const nn = del.notNote.length;
+    const skipped = (n, why) => `${n === 1 ? 'a delete' : `${n} deletes`} skipped (${why})`;
+    if (ed) parts.push(skipped(ed, 'note edited since your last Publish'));
+    if (nn) parts.push(skipped(nn, 'not a note'));
+    showToast(parts.length ? `Refreshed from Canvas: ${parts.join(', ')}` : 'Refreshed from Canvas — up to date', ed + nn ? 'err' : undefined);
   };
 
   return { connectCanvas, switchCourse, syncFromCanvas, refreshFromCanvas, pullFromCanvas };

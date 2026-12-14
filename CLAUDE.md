@@ -176,7 +176,7 @@ User enters Canvas base URL + Personal Access Token in the Course Setup panel. W
 Opens `<base>/courses/<id>/assignments/new` in a new tab and pushes a `pendingCreation` record. A `window` `focus` event listener triggers a re-import when the user returns; matching logic in `refreshFromCanvas` reconciles it.
 
 ### Notes from Claude (planner inbox)
-The planner's working copy lives in the browser, so outside tools can't edit it. The `canvas-course-toolkit` MCP server (`planner_add_notes`, `planner_read_schedule`, `planner_remove_pending_notes`) writes `planner-inbox.json` to the course's Files. The toolbar Refresh downloads it, places each note on its day (`utils/planner-inbox.js`), records the ids in `inboxApplied`, then prunes those notes from the file (deleting it when empty). Notes are markdown-lite text rendered and escaped by the planner — never raw HTML, since anyone who can write course files could plant the file.
+The planner's working copy lives in the browser, so outside tools can't edit it. The `canvas-course-toolkit` MCP server (`planner_add_notes`, `planner_read_schedule`, `planner_delete_notes`, `planner_remove_pending_notes`) writes `planner-inbox.json` to the course's Files. The toolbar Refresh downloads it, places each note on its day (`utils/planner-inbox.js`), records the ids in `inboxApplied`, then prunes those notes from the file (deleting it when empty). Entries with `op: 'delete'` remove a note (never an assignment) whose HTML still matches `expect_html` — what Claude saw in the published schedule — as their own undo step. Notes are markdown-lite text rendered and escaped by the planner — never raw HTML, since anyone who can write course files could plant the file.
 
 ## Important constraints
 
