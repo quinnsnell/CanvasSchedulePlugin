@@ -20,8 +20,16 @@
  * Flex-grow 100 vs 1 keeps the calendar at ~220px beside the table but
  * lets it fill the line when it wraps.
  *
- * The calendar is a <details open> so students can collapse it (no
- * script needed). If Canvas strips details/summary it just stays open.
+ * The calendar is expanded on desktop and collapsed on phones. Canvas
+ * strips both <style> and the `open` attribute of <details>, so a
+ * <details> always arrives closed and no media query survives. Instead
+ * the calendar is rendered twice and each copy is clipped away by an
+ * inline max-height computed from the viewport width (see CAL_BREAKPOINT):
+ *   - desktop copy: plain block, always expanded (aria-hidden, so screen
+ *     readers meet the calendar once, through the phone copy);
+ *   - phone copy: a <details>, collapsed until the student taps it.
+ * calc((100vw - X) * big) is hugely positive on one side of X and clamps
+ * to 0 on the other, so exactly one copy shows at any whole-pixel width.
  */
 
 import { LIGHT, DARK } from './theme.js';
@@ -29,6 +37,12 @@ import { computeAllDays, generateClassDays, weekKey, weekNumber, moduleTitle } f
 import {
   DUE_KINDS, DUE_KIND_LABEL, isoDate, monthsBetween, monthCells, dueKindsByDate, bandGradient,
 } from './utils/semester-calendar.js';
+
+/** Viewport widths below this get the collapsed (phone) calendar. */
+export const CAL_BREAKPOINT = 768;
+// max-height that is huge on one side of the breakpoint and 0 on the other.
+const SHOW_WIDE = `max-height: calc((100vw - ${CAL_BREAKPOINT - 1}px) * 100000); overflow: hidden;`;
+const SHOW_NARROW = `max-height: calc((${CAL_BREAKPOINT}px - 100vw) * 100000); overflow: hidden;`;
 
 export default function renderScheduleHtml(s, courseTitle) {
   const L = LIGHT;
@@ -214,11 +228,23 @@ function renderCalendarHtml(s, teaching, v, L) {
       <thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   }).join('');
 
-  return `<div class="schedule-cal" style="flex: 1 1 220px; max-width: 100%; box-sizing: border-box; margin: 0 0 16px 0; padding: 12px; border: 1px solid #000; border-radius: 6px; background: ${v('paper', L.paper)};">
-    <details open>
-      <summary style="cursor: pointer; color: ${v('ink', L.ink)};"><h3 style="display: inline; margin: 0; font-family: Georgia, serif; font-size: 16px; font-weight: 600; color: ${v('ink', L.ink)};">Semester calendar</h3></summary>
-      <div style="margin: 8px 0;">${legend}</div>
-      <div style="display: flex; flex-wrap: wrap; column-gap: 16px;">${monthTables}</div>
-    </details>
+  const card = `box-sizing: border-box; padding: 12px; border: 1px solid #000; border-radius: 6px; background: ${v('paper', L.paper)};`;
+  const heading = `<h3 style="display: inline; margin: 0; font-family: Georgia, serif; font-size: 16px; font-weight: 600; color: ${v('ink', L.ink)};">Semester calendar</h3>`;
+  const body = `<div style="margin: 8px 0;">${legend}</div>
+      <div style="display: flex; flex-wrap: wrap; column-gap: 16px;">${monthTables}</div>`;
+
+  return `<div class="schedule-cal" style="flex: 1 1 220px; max-width: 100%; box-sizing: border-box; margin: 0 0 16px 0;">
+    <div class="schedule-cal-wide" aria-hidden="true" style="${SHOW_WIDE}">
+      <div style="${card}">
+      ${heading}
+      ${body}
+      </div>
+    </div>
+    <div class="schedule-cal-narrow" style="${SHOW_NARROW}">
+      <details style="${card}">
+      <summary style="cursor: pointer; color: ${v('ink', L.ink)};">${heading}</summary>
+      ${body}
+      </details>
+    </div>
   </div>`;
 }

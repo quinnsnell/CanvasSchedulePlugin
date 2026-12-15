@@ -1601,3 +1601,62 @@ describe('inbox delete requests', () => {
     expect(plan.remove).toEqual(['inbox-x1']);
   });
 });
+
+// ── Published page: semester calendar default state ─────────
+import renderScheduleHtml, { CAL_BREAKPOINT } from '../render-schedule-html.js';
+
+describe('renderScheduleHtml semester calendar', () => {
+  const state = {
+    setup: { courseTitle: 'CS 1', startDate: '2027-01-04', endDate: '2027-02-26', classDays: ['MO', 'WE'] },
+    extraDays: [],
+    items: { a1: { id: 'a1', type: 'assign', title: 'HW 1', dueDate: '2027-01-11' } },
+    schedule: { '2027-01-11': ['a1'] },
+    holidays: {},
+    modules: {},
+  };
+  const html = renderScheduleHtml(state, 'CS 1');
+  const between = (start, end) => html.slice(html.indexOf(start), html.indexOf(end));
+  const wide = between('schedule-cal-wide', 'schedule-cal-narrow');
+  const narrow = html.slice(html.indexOf('schedule-cal-narrow'));
+  // Evaluate one copy's max-height: calc((A - B) * k) at a viewport width.
+  const maxHeightAt = (chunk, vw) => {
+    const m = chunk.match(/max-height: calc\(\((\S+) - (\S+)\) \* (\d+)\)/);
+    const px = (t) => (t === '100vw' ? vw : parseFloat(t));
+    return Math.max(0, (px(m[1]) - px(m[2])) * Number(m[3]));
+  };
+
+  it('desktop copy is expanded with no <details> to open', () => {
+    expect(wide).toContain('Semester calendar');
+    expect(wide).toContain('January 2027');
+    expect(wide).not.toContain('<details');
+  });
+
+  it('phone copy is a collapsed <details> (Canvas strips `open` anyway)', () => {
+    expect(narrow).toMatch(/<details[^>]*>/);
+    expect(narrow).not.toMatch(/<details[^>]*\bopen\b/);
+    expect(narrow).toContain('<summary');
+    expect(narrow).toContain('January 2027');
+  });
+
+  it('shows exactly one copy on each side of the breakpoint', () => {
+    for (const vw of [320, 390, CAL_BREAKPOINT - 1]) {
+      expect(maxHeightAt(wide, vw)).toBe(0);
+      expect(maxHeightAt(narrow, vw)).toBeGreaterThan(5000);
+    }
+    for (const vw of [CAL_BREAKPOINT, 1024, 1440]) {
+      expect(maxHeightAt(wide, vw)).toBeGreaterThan(5000);
+      expect(maxHeightAt(narrow, vw)).toBe(0);
+    }
+  });
+
+  it('hides the desktop copy from screen readers so the calendar is read once', () => {
+    expect(html).toMatch(/schedule-cal-wide" aria-hidden="true"/);
+    expect(narrow.slice(0, 60)).not.toContain('aria-hidden');
+  });
+
+  it('keeps the calendar layout inline (no <style> needed)', () => {
+    const noStyle = html.replace(/<style>[\s\S]*?<\/style>/, '');
+    expect(noStyle).toContain('overflow: hidden');
+    expect(noStyle).toMatch(/schedule-cal-narrow" style="max-height: calc/);
+  });
+});
