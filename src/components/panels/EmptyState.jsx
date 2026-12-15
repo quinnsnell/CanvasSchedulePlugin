@@ -20,8 +20,8 @@ export default function EmptyState({ onSetup, isConnected }) {
       </div>
       <div style={{ fontSize: '13px', color: T.muted, marginBottom: 18, maxWidth: 420, margin: '0 auto 18px' }}>
         {isConnected
-          ? 'Set your semester dates and pick a course to get started.'
-          : 'Open Course setup to set semester dates and connect to Canvas.'}
+          ? 'Pick your course in Course setup. Canvas fills in the title and dates; you choose the days you teach.'
+          : 'Open Course setup, paste your Canvas address and an access token, and pick your course. Canvas fills in the dates.'}
       </div>
       <div className="flex gap-3 justify-center flex-wrap">
         <ActionButton onClick={onSetup} primary><Settings size={14} /> Course setup</ActionButton>

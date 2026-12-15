@@ -11,7 +11,7 @@ import {
   X, RefreshCw, Check, AlertCircle, Cloud, Upload, Download, Copy,
 } from 'lucide-react';
 import { T, FONT_DISPLAY, FONT_BODY, FONT_MONO } from '../../theme.js';
-import { DAY_CODES, DAY_SHORT, parseICal, parseCSV, groupCoursesByTerm } from '../../utils.js';
+import { DAY_CODES, DAY_SHORT, parseICal, parseCSV, groupCoursesByTerm, normalizeCanvasUrl, tokenPageUrl } from '../../utils.js';
 import { CORS_PROXY, CORS_PROXY_DEFAULT, getCorsProxy, setCorsProxy } from '../../canvas-api.js';
 import { Field, IconButton, ActionButton, inputStyle } from '../ui.jsx';
 import CloneWarnings from './CloneWarnings.jsx';
@@ -39,6 +39,23 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
   const [proxyUrl, setProxyUrl] = useState(CORS_PROXY || '');
   const [busy, setBusy] = useState(false);
   const [canvasStatus, setCanvasStatus] = useState(null);
+  const [pendingPick, setPendingPick] = useState(null);
+  const [pendingImport, setPendingImport] = useState(null);
+  useEffect(() => {
+    if (!pendingPick || !state.canvas.connected) return;
+    if (!state.canvas.courses.some((c) => String(c.id) === pendingPick)) return;
+    setPendingPick(null);
+    // Next tick: App copies state into stateRef in its own effect, which
+    // runs after this child effect, and switchCourse reads stateRef.
+    setTimeout(() => onSwitchCourse(pendingPick), 0);
+    setPendingImport(pendingPick);
+  }, [pendingPick, state.canvas.connected, state.canvas.courses, onSwitchCourse]);
+  // …then import its assignments, so a new instructor never has to find Refresh.
+  useEffect(() => {
+    if (!pendingImport || String(state.canvas.courseId) !== pendingImport || !state.canvas.connected) return;
+    setPendingImport(null);
+    setTimeout(() => onRefresh && onRefresh(), 0);
+  }, [pendingImport, state.canvas.courseId, state.canvas.connected, onRefresh]);
 
   // Clone-course state
   const [cloneSource, setCloneSource] = useState('');
@@ -134,9 +151,23 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
   const doConnect = async () => {
     setBusy(true);
     setCanvasStatus(null);
-    const result = await onConnect(baseUrl.trim(), token.trim());
+    const { baseUrl: cleanBase, courseId: pastedCourseId } = normalizeCanvasUrl(baseUrl);
+    if (cleanBase) setBaseUrl(cleanBase);
+    const result = await onConnect(cleanBase || baseUrl.trim(), token.trim());
     if (result.ok) {
-      setCanvasStatus({ msg: `Connected — ${result.count} courses found`, kind: 'ok' });
+      // A pasted course page, or an instructor with a single course, picks
+      // the course for them; otherwise they choose from the list.
+      const ids = result.courseIds || [];
+      const pick = (pastedCourseId && ids.includes(pastedCourseId)) ? pastedCourseId
+        : (ids.length === 1 && !state.canvas.courseId) ? ids[0] : null;
+      // Switch once the connection has landed in state (switchCourse reads it).
+      if (pick && String(pick) !== String(state.canvas.courseId)) setPendingPick(String(pick));
+      setCanvasStatus({
+        msg: pick ? `Connected — opened your course.`
+          : state.canvas.courseId ? `Connected — ${result.count} courses found`
+          : `Connected — now pick your course from the list.`,
+        kind: 'ok',
+      });
     } else {
       setCanvasStatus({ msg: result.error, kind: 'err' });
     }
@@ -151,7 +182,17 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
           <IconButton onClick={onClose} aria-label="Close setup panel"><X size={16} /></IconButton>
         </div>
 
-        {/* ── Semester settings ── */}
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+        {/* ── Semester settings ── (after Canvas until connected: Canvas fills in title and dates) */}
+        <div style={{
+          order: state.canvas.connected ? 0 : 1,
+          ...(state.canvas.connected ? {} : { marginTop: 24, paddingTop: 20, borderTop: `1px solid ${T.border}` }),
+        }}>
+        {!state.canvas.connected && (
+          <p style={{ color: T.muted, fontSize: '13px', marginBottom: 12, maxWidth: 760 }}>
+            Not using Canvas? Fill these in and click Apply. Connected courses get their title and dates from Canvas.
+          </p>
+        )}
         <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
           <Field label="Course title">
             <input value={title} onChange={(e) => setTitle(e.target.value)} style={inputStyle()} />
@@ -184,31 +225,52 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
         <div className="mt-5 flex justify-end gap-2">
           <ActionButton onClick={apply} primary>Apply</ActionButton>
         </div>
+        </div>
 
-        {/* ── Canvas connection ── */}
-        <div style={{ marginTop: 24, paddingTop: 20, borderTop: `1px solid ${T.border}` }}>
+        {/* ── Canvas connection ── (first until connected) */}
+        <div style={{
+          order: state.canvas.connected ? 1 : 0,
+          ...(state.canvas.connected ? { marginTop: 24, paddingTop: 20, borderTop: `1px solid ${T.border}` } : {}),
+        }}>
           <h3 style={{ fontFamily: FONT_DISPLAY, fontSize: '16px', fontWeight: 600, marginBottom: 8 }}>
             <Cloud size={14} style={{ display: 'inline', marginRight: 6, verticalAlign: '-2px' }} />
             Canvas connection
           </h3>
           <p style={{ color: T.muted, fontSize: '13px', marginBottom: 16, maxWidth: 760 }}>
-            Generate a Personal Access Token in Canvas (Account → Settings → "+ New Access Token").
-            Refresh imports every Canvas assignment as a draggable card on its due date.
+            {state.canvas.connected
+              ? 'Refresh imports every Canvas assignment as a draggable card on its due date.'
+              : <>Start here. Paste your Canvas address (any Canvas page from your course works), and an access token
+                  from Canvas: <b>Account → Settings → + New Access Token</b>. Set it to expire at the end of the semester.
+                  Step-by-step help: <a href="https://quinnsnell.github.io/canvas-schedule-planner/#token" target="_blank" rel="noopener noreferrer" style={{ color: T.inkBlue }}>getting-started guide</a>.</>}
           </p>
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-            <Field label="Canvas base URL">
-              <input placeholder="https://youruniversity.instructure.com"
+            <Field label="Canvas address">
+              <input placeholder="https://yourschool.instructure.com"
                 value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} style={inputStyle()} />
             </Field>
-            <Field label="Personal Access Token">
+            <Field label="Access token">
               <input type="password" placeholder="paste token…"
-                value={token} onChange={(e) => setToken(e.target.value)} style={inputStyle()} />
-            </Field>
-            <Field label="CORS proxy URL (optional)">
-              <input placeholder={CORS_PROXY_DEFAULT}
-                value={proxyUrl} onChange={(e) => handleProxyChange(e.target.value)} style={inputStyle()} />
+                value={token} onChange={(e) => setToken(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') doConnect(); }} style={inputStyle()} />
+              {tokenPageUrl(baseUrl) && !state.canvas.connected && (
+                <a href={tokenPageUrl(baseUrl)} target="_blank" rel="noopener noreferrer"
+                  style={{ display: 'inline-block', marginTop: 6, fontSize: '12px', color: T.inkBlue }}>
+                  Make a token in Canvas ↗
+                </a>
+              )}
             </Field>
           </div>
+          <details style={{ marginTop: 10, fontSize: '12px', color: T.muted }}>
+            <summary style={{ cursor: 'pointer' }}>Advanced: relay (CORS proxy)</summary>
+            <p style={{ margin: '8px 0', maxWidth: 760 }}>
+              Canvas doesn't accept requests straight from web pages, so the planner sends them through a small relay.
+              Leave this as it is unless your school runs its own.
+            </p>
+            <div style={{ maxWidth: 420 }}>
+              <input aria-label="CORS proxy URL" placeholder={CORS_PROXY_DEFAULT}
+                value={proxyUrl} onChange={(e) => handleProxyChange(e.target.value)} style={inputStyle()} />
+            </div>
+          </details>
           <div className="mt-3 flex items-center gap-3 flex-wrap">
             <ActionButton onClick={doConnect} primary>
               {busy ? <RefreshCw size={14} className="animate-spin" /> : <Cloud size={14} />}
@@ -222,7 +284,7 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
                 </span>
                 <select
                   value={state.canvas.courseId || ''}
-                  onChange={(e) => onSwitchCourse(e.target.value)}
+                  onChange={(e) => { const id = e.target.value; setCanvasStatus(null); onSwitchCourse(id); if (id) setPendingImport(String(id)); }}
                   style={{ ...inputStyle(), width: 'auto', minWidth: 220 }}>
                   <option value="">— pick a course —</option>
                   <CourseOptions courses={state.canvas.courses} />
@@ -253,8 +315,8 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
             }}>
               <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
-                If connecting fails, your browser may be blocking cross-origin requests (CORS).
-                The app routes requests through a CORS proxy. You can use the default or enter your own proxy URL above.
+                The planner keeps your token in this browser only and sends it only to your Canvas site, through the relay.
+                Use it on a computer you trust.
               </span>
             </div>
           )}
@@ -487,7 +549,7 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
         </div>
 
         {/* ── Import ── */}
-        {onImport && (
+        {onImport && (<div style={{ order: 2 }}>
           <div style={{ marginTop: 24, paddingTop: 20, borderTop: `1px solid ${T.border}` }}>
             <h3 style={{ fontFamily: FONT_DISPLAY, fontSize: '16px', fontWeight: 600, marginBottom: 12 }}>Import &amp; templates</h3>
             <Field label="Import from file">
@@ -535,7 +597,8 @@ export default function SetupPanel({ state, updateState, onImport, onExportTempl
               </Field>
             </div>
           </div>
-        )}
+        </div>)}
+        </div>
       </div>
     </div>
   );

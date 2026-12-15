@@ -17,6 +17,7 @@ import { uid } from '../utils/uid.js';
 import { localDateStr, localTimeStr, generateClassDays } from '../utils/dates.js';
 import { Store } from '../utils/store.js';
 import { courseFromCanvas } from '../utils/courses.js';
+import { normalizeCanvasUrl, friendlyCanvasError } from '../utils/canvas-connect.js';
 import { GROUP_COLORS } from '../theme.js';
 import { applyPlannerInbox, planInboxDeletes, removeNotes } from '../utils/planner-inbox.js';
 import { debugWarn } from '../utils/debug.js';
@@ -160,7 +161,11 @@ export function mergeCanvasData(s, { assignments, groups, modules }) {
 export function createCanvasSync({ stateRef, updateState, setState, showToast, setRefreshing, freshState, rebaseHistory }) {
 
   /** Authenticate against Canvas, list teacher courses, populate state.canvas. */
-  const connectCanvas = async (baseUrl, token) => {
+  const connectCanvas = async (rawBaseUrl, token) => {
+    // Accept a pasted course page or a bare host; keep only the site.
+    const { baseUrl } = normalizeCanvasUrl(rawBaseUrl);
+    if (!baseUrl) return { ok: false, error: 'Enter your Canvas address, such as https://yourschool.instructure.com.' };
+    if (!token) return { ok: false, error: 'Paste your Canvas access token.' };
     try {
       const courses = await CanvasAPI.listCourses(baseUrl, token);
       updateState((s) => {
@@ -175,10 +180,11 @@ export function createCanvasSync({ stateRef, updateState, setState, showToast, s
         return s;
       });
       showToast(`Connected — ${courses.length} courses found`);
-      return { ok: true, count: courses.length };
+      return { ok: true, count: courses.length, courseIds: courses.map((c) => String(c.id)) };
     } catch (e) {
-      showToast(`Could not connect: ${e.message}`, 'err');
-      return { ok: false, error: e.message };
+      const friendly = friendlyCanvasError(e.message);
+      showToast(`Could not connect: ${friendly}`, 'err');
+      return { ok: false, error: friendly };
     }
   };
 

@@ -13,16 +13,11 @@ No installation required. Open the link, configure your course, and start planni
 
 ### Setup steps
 
-1. Open the URL above in your browser (Chrome, Firefox, Safari, or Edge)
-2. Click the **gear icon** (⚙) in the top right to open Course Setup
-3. Fill in your course title, semester start/end dates, and which days you teach, then click **Apply**
-4. Under **Canvas connection**, enter:
-   - **Canvas base URL**: your institution's Canvas address (e.g., `https://youruniversity.instructure.com`)
-   - **Personal Access Token**: to generate one, log in to Canvas → click your profile picture (top left) → **Settings** → scroll down to **Approved Integrations** → click **+ New Access Token** → give it a name (e.g., "Schedule Planner") → click **Generate Token** → copy the token immediately (you won't be able to see it again)
-5. Click **Connect** — you should see your courses appear in a dropdown
-6. Select your course and click **Refresh** to import all assignments
+1. Make a Canvas access token: **Account → Settings → + New Access Token**, expiring at the end of the semester.
+2. Open the planner, click **Course setup**, paste the address of any page in your course and the token, and click **Connect**. The planner opens the course and imports its assignments.
+3. Choose the days you teach and click **Apply**.
 
-That's it. Your schedule auto-saves in your browser. Return to the same URL to pick up where you left off.
+The illustrated version is at https://quinnsnell.github.io/canvas-schedule-planner/. Your schedule auto-saves in your browser.
 
 ### Embedding in Canvas
 
@@ -134,6 +129,11 @@ cd cors-proxy
 ./setup.sh
 ```
 
+Before deploying, set the two `[vars]` in `cors-proxy/wrangler.toml`:
+
+- `PLANNER_ORIGINS`: your planner's address, such as `https://YOUR-USERNAME.github.io`. Browsers on other sites can't use the relay.
+- `EXTRA_CANVAS_HOSTS`: your Canvas site if it doesn't end in `instructure.com`, such as `canvas.yourschool.edu`. The relay talks only to Canvas sites.
+
 `wrangler.toml` in this repo names the maintainer's KV namespace. In your fork, delete the `[[kv_namespaces]]` block at the end of `cors-proxy/wrangler.toml` before running `setup.sh`, so it creates and binds your own.
 
 Wrangler will output your proxy URL, something like:
@@ -141,7 +141,7 @@ Wrangler will output your proxy URL, something like:
 https://canvas-cors-proxy.YOUR-SUBDOMAIN.workers.dev
 ```
 
-Save this URL — you'll enter it in the app's setup panel under "CORS proxy URL".
+Save this URL — you'll enter it in the app's setup panel under **Advanced: relay (CORS proxy)**.
 
 ### Step 3: Enable GitHub Pages
 
@@ -158,8 +158,8 @@ https://YOUR-USERNAME.github.io/CanvasSchedulePlugin/
 
 1. Open your GitHub Pages URL
 2. Click the **gear icon** (⚙) to open Course Setup
-3. Enter your Canvas base URL and Personal Access Token
-4. Under **CORS proxy URL**, enter your Cloudflare Worker URL from Step 2
+3. Enter your Canvas address and access token
+4. Open **Advanced: relay (CORS proxy)** and enter your Cloudflare Worker URL from Step 2
 5. Click **Connect**, select your course, and click **Refresh**
 
 ### Local development
@@ -198,7 +198,8 @@ The published schedule is a static HTML page that responds to the student's dark
 ## Troubleshooting
 
 ### "Could not connect" error
-- Double-check your Canvas base URL (include `https://`, no trailing slash)
+- Double-check your Canvas address. Pasting any page from your course works.
+- If the message says the address isn't on the planner's list, add it to `EXTRA_CANVAS_HOSTS` in your Worker (or ask the maintainer of the relay you use)
 - Make sure your Personal Access Token is valid and not expired
 - If you see a CORS error in the browser console, the CORS proxy may be unreachable — try entering the proxy URL manually in the setup panel
 

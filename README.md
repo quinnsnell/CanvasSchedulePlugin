@@ -38,14 +38,15 @@ The token lets the planner act in Canvas as you, so treat it like a password.
 
 Some schools turn off self-service tokens. If you don't see **+ New Access Token**, ask your Canvas administrator.
 
-**What the token can do.** A Canvas personal token has the same access you do, in every course you teach, not just this one. The planner keeps it in your browser's local storage on this computer and sends it only with requests to your Canvas site. Those requests pass through a small relay (a "CORS proxy", needed because Canvas does not accept requests straight from a web page). Use the planner only on a computer you trust, and delete the token in Canvas (**Settings → Approved Integrations**) when you stop using the planner.
+**What the token can do.** A Canvas personal token has the same access you do, in every course you teach, not just this one. The planner keeps it in your browser's local storage on this computer and sends it only to your Canvas site. Canvas doesn't accept requests straight from web pages, so they pass through a small relay (a "CORS proxy") that the maintainer runs on Cloudflare; it only talks to Canvas sites (`*.instructure.com`, plus any custom Canvas domains added on request) and doesn't keep your token. Use the planner only on a computer you trust, and delete the token in Canvas (**Settings → Approved Integrations**) when you stop using it.
 
 ## Connect a course
 
-1. Open the planner and click the **gear** (Course setup) in the toolbar.
-2. Enter the **course title**, the **semester start** and **end**, and the **days you teach**, then click **Apply**. The grid fills in, one row per class.
-3. Under **Canvas connection**, enter your Canvas address, for example `https://yourschool.instructure.com` (with `https://`, nothing after `.com`), and paste your token. Leave **CORS proxy URL** as it is.
-4. Click **Connect**, pick your course from the list (grouped by term), and click **Refresh**. The planner imports its assignments, quizzes, assignment groups and modules.
+1. Open the planner and click **Course setup** (the gear).
+2. In **Canvas address**, paste the address of any page in your course (its home page is fine). Paste your token (the **Make a token in Canvas** link opens the right Canvas page) and click **Connect**.
+3. The planner opens that course and imports its assignments, quizzes, groups and modules. Canvas fills in the title and semester dates. Choose the **days you teach** and click **Apply**.
+
+If you typed only your school's Canvas address, pick the course from the list (grouped by term) and it imports the same way.
 
 Assignments land on the day they are due. An assignment due on a day you don't teach gets its own amber row. Assignments with no due date wait in the **Unscheduled** list in the sidebar.
 
@@ -125,10 +126,12 @@ Your plan is saved automatically in this browser, for this course. It does not f
 
 | What you see | What to try |
 |---|---|
-| **Could not connect** or `Canvas 401` | The token is wrong, expired or deleted. Make a new one. Check the Canvas address starts with `https://` and has nothing after the domain. |
-| `Canvas 403` | You aren't a teacher in that course, or your school blocks the request. Try again from a normal (not private) browser window, then ask for help. |
-| `Canvas 406` or a blank error on connect | Your school's firewall rejected the relay. Contact the maintainer with your Canvas address. |
-| A drag didn't change Canvas | Look for a red toast with Canvas's reason. The card stays where you put it; drag it back or use Undo. |
+| "Canvas did not accept the token" | The token is mistyped, expired or deleted. Make a new one and paste it again. |
+| "Could not reach Canvas" | Check the Canvas address and your internet connection. |
+| "This Canvas address is not on the planner's list" | Your Canvas address doesn't end in `instructure.com`. Email snell@cs.byu.edu to have it added. |
+| "Canvas refused the request" | Check that you are a teacher in the course. If Canvas says it is limiting requests, wait a minute. |
+| "Your school's firewall turned the request away" | Email snell@cs.byu.edu with your Canvas address. |
+| A drag didn't change Canvas | Look for a red message with Canvas's reason. The card stays where you put it; drag it back or use Undo. |
 | An assignment is missing | Click **Refresh from Canvas**. Deleted assignments are removed; assignments without a due date are in **Unscheduled**. |
 | **Assignment** does nothing | Your browser blocked the pop-up. Allow pop-ups for the planner's address. |
 | "Published, but calendar feed …" | The Schedule page was published; only the calendar subscription link failed. Students still get a downloadable calendar. |

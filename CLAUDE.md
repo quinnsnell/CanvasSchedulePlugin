@@ -59,6 +59,7 @@ The app exists because Canvas's native syllabus and calendar pages don't offer a
     │   ├── planner-inbox.js    # Notes queued by Claude (planner-inbox.json) → day notes
     │   ├── store.js            # Store: per-course localStorage persistence
     │   ├── sanitize.js         # sanitizeHtml(): DOMPurify for note HTML before it hits the DOM
+    │   ├── canvas-connect.js   # normalizeCanvasUrl, tokenPageUrl, friendlyCanvasError
     │   └── debug.js            # debugLog gated on import.meta.env.DEV
     ├── hooks/
     │   ├── use-toast.js        # Auto-dismiss toast banner state
@@ -101,6 +102,7 @@ The app exists because Canvas's native syllabus and calendar pages don't offer a
 | `utils/template.js` | `exportTemplate()` + `importTemplate()` (teaching-day-index remap) |
 | `utils/store.js` | `Store`: per-course localStorage persistence with `window.storage` fallback |
 | `utils/sanitize.js` | `sanitizeHtml()` — DOMPurify pass on note HTML; used by `ItemCard` and `RichEditor` |
+| `utils/canvas-connect.js` | Forgiving Canvas address parsing (pasted course page → origin + course id), token-page link, plain-English Canvas errors |
 | `utils/debug.js` | `debugLog`/`debugWarn` — tree-shaken in production builds |
 | `hooks/use-toast.js` | Toast state + auto-dismiss timer |
 | `hooks/use-undoable-state.js` | state + undo/redo stacks + `updateState(fn, skipUndo?)` |
@@ -163,7 +165,7 @@ Teaching days are derived from `setup`, never stored. The grid renders `allDays 
 ## Canvas integration flow
 
 ### Connect
-User enters Canvas base URL + Personal Access Token in the Course Setup panel. We call `GET /api/v1/courses?enrollment_type=teacher` to populate the course picker.
+User enters a Canvas address (any page; `normalizeCanvasUrl` keeps the origin and picks out `/courses/:id`) + Personal Access Token in the Course Setup panel. We call `GET /api/v1/courses?enrollment_type=teacher` to populate the course picker. If the pasted page named a course (or the user has exactly one), `SetupPanel` switches to it and then runs the Course setup Refresh, so a first-time user never has to find Refresh. Both steps are deferred a tick (`pendingPick`/`pendingImport`) because `switchCourse` reads `stateRef`, which App updates in its own effect after the child's.
 
 ### Refresh / import
 `refreshFromCanvas()` calls `GET /api/v1/courses/:id/assignments`. For each assignment:
@@ -182,7 +184,7 @@ The planner's working copy lives in the browser, so outside tools can't edit it.
 
 ## Important constraints
 
-- **CORS**: Canvas API blocks cross-origin browser requests. In production, requests route through a Cloudflare Worker CORS proxy (`cors-proxy/worker.js`). The proxy URL is configurable per-institution via the setup panel, `VITE_CORS_PROXY` env var, or localStorage. In dev, Vite's built-in proxy handles it.
+- **CORS**: Canvas API blocks cross-origin browser requests. In production, requests route through a Cloudflare Worker CORS proxy (`cors-proxy/worker.js`). The Worker only relays to `*.instructure.com` plus `EXTRA_CANVAS_HOSTS`, and only answers browsers on `PLANNER_ORIGINS` (+ localhost); both are `[vars]` in `wrangler.toml`. Public `/calendar/*` GETs stay open. The proxy URL is configurable per-institution via the setup panel, `VITE_CORS_PROXY` env var, or localStorage. In dev, Vite's built-in proxy handles it.
 - **Note HTML is untrusted**: notes can arrive from Canvas Files (`schedule-planner.json`), copied courses and templates. Always render them through `sanitizeHtml()`; never put `item.html` into `dangerouslySetInnerHTML` or `innerHTML` directly. The planner shares an origin with the stored token.
 - **Token safety**: Personal Access Token sits in `localStorage`. Acceptable for a single-instructor tool on their own machine. **Do NOT deploy this multi-tenant** — switch to OAuth2 or an LTI 1.3 integration if multiple instructors will use it.
 - **`document.execCommand`** is used by the rich-text editor. It's deprecated but still works in all major browsers in 2026. If it breaks, swap to `tiptap` or `lexical`.

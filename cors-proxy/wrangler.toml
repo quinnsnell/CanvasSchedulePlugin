@@ -16,6 +16,15 @@ compatibility_date = "2024-01-01"
 # Canvas itself and only accepts writes from users with teacher-level
 # permissions on the course identified in the URL.
 
+# Who may use the worker (see the top of worker.js).
+#   EXTRA_CANVAS_HOSTS: Canvas sites that are not *.instructure.com,
+#                       comma-separated, e.g. "canvas.school.edu".
+#   PLANNER_ORIGINS:    pages allowed to call the proxy from a browser,
+#                       comma-separated. localhost is always allowed.
+[vars]
+EXTRA_CANVAS_HOSTS = ""
+PLANNER_ORIGINS = "https://quinnsnell.github.io"
+
 [[kv_namespaces]]
 binding = "ICAL_KV"
 id = "31d8ec840cf041e0b0c2bcb71a6410aa"

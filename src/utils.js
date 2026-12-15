@@ -31,3 +31,5 @@ export { courseFromCanvas, courseTermLabel, groupCoursesByTerm } from './utils/c
 export { Store } from './utils/store.js';
 
 export { sanitizeHtml } from './utils/sanitize.js';
+
+export { normalizeCanvasUrl, tokenPageUrl, friendlyCanvasError } from './utils/canvas-connect.js';

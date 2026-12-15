@@ -28,6 +28,58 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
 };
 
+// ── Who may use this worker ────────────────────────────────────
+//
+// Canvas hosts: any *.instructure.com site, plus custom domains listed in
+// the EXTRA_CANVAS_HOSTS var (comma-separated, set in wrangler.toml).
+// Without this the worker relayed to any host, and the calendar upload
+// check could be satisfied by a fake "Canvas" server.
+//
+// Browser origins: the planner's own pages (PLANNER_ORIGINS var, plus
+// localhost for development). Other web pages get no CORS headers, so a
+// browser won't let them read responses. Public calendar feeds (GET
+// /calendar/*) stay open to everyone.
+
+const DEFAULT_PLANNER_ORIGINS = ['https://quinnsnell.github.io'];
+
+function listVar(v) {
+  return String(v || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+}
+
+export function isAllowedCanvasHost(host, env) {
+  const h = String(host || '').toLowerCase();
+  if (!/^[a-z0-9.-]+$/.test(h) || h.startsWith('.') || h.includes('..')) return false;
+  if (h.endsWith('.instructure.com')) return true;
+  return listVar(env?.EXTRA_CANVAS_HOSTS).includes(h);
+}
+
+export function isAllowedOrigin(origin, env) {
+  if (!origin) return false;
+  const o = origin.toLowerCase();
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) return true;
+  const allowed = listVar(env?.PLANNER_ORIGINS);
+  return (allowed.length ? allowed : DEFAULT_PLANNER_ORIGINS).includes(o);
+}
+
+/** CORS headers for planner requests: echo the origin only when it is allowed. */
+function plannerCors(request, env) {
+  const origin = request.headers.get('Origin');
+  const h = {
+    'Access-Control-Allow-Methods': CORS_HEADERS['Access-Control-Allow-Methods'],
+    'Access-Control-Allow-Headers': CORS_HEADERS['Access-Control-Allow-Headers'],
+    Vary: 'Origin',
+  };
+  if (isAllowedOrigin(origin, env)) h['Access-Control-Allow-Origin'] = origin;
+  return h;
+}
+
+function notApprovedHost(host, cors) {
+  return new Response(
+    `Not an approved Canvas address: ${host}. Ask the planner's maintainer to add it to EXTRA_CANVAS_HOSTS.`,
+    { status: 403, headers: cors },
+  );
+}
+
 // Canvas began enforcing a User-Agent header on API requests in 2026.
 // Requests without a UA get a 403 "Not Authorized — you have not provided
 // a valid user agent" HTML response. Send an identifying UA on every
@@ -42,17 +94,18 @@ const MAX_ICAL_BYTES = 512 * 1024;
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    const isCalendar = url.pathname.startsWith('/calendar/');
+
     if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, { status: 204, headers: isCalendar ? CORS_HEADERS : plannerCors(request, env) });
     }
 
-    const url = new URL(request.url);
-
-    if (url.pathname.startsWith('/calendar/')) {
+    if (isCalendar) {
       return handleCalendar(request, env, url);
     }
 
-    return handleProxy(request, url);
+    return handleProxy(request, url, env);
   },
 };
 
@@ -94,6 +147,7 @@ async function handleCalendar(request, env, url) {
       return new Response('Bad courseKey format', { status: 400, headers: CORS_HEADERS });
     }
     const [, canvasHost, courseId] = m;
+    if (!isAllowedCanvasHost(canvasHost, env)) return notApprovedHost(canvasHost, CORS_HEADERS);
 
     // Per-professor auth: validate the bearer token against Canvas itself.
     const auth = request.headers.get('Authorization') || '';
@@ -176,10 +230,10 @@ async function canUserManageCourse(canvasHost, courseId, authHeader, callerHeade
   const truePermKeys = permKeys.filter((k) => perms[k] === true);
 
   const enrollments = Array.isArray(data?.enrollments) ? data.enrollments : [];
-  const teacherEnroll = enrollments.find((e) => {
-    const t = (e?.type || e?.role || '').toLowerCase();
-    return t.includes('teacher') || t.includes('ta') || t.includes('designer');
-  });
+  // Exact enrollment types only. (A substring match on "ta" let custom
+  // student roles such as "Stats Student" through.)
+  const TEACHING = new Set(['teacher', 'teacherenrollment', 'ta', 'taenrollment', 'designer', 'designerenrollment']);
+  const teacherEnroll = enrollments.find((e) => TEACHING.has(String(e?.type || '').toLowerCase()));
 
   if (truePermKeys.length > 0) {
     return { ok: true, detail: `permissions: ${truePermKeys.join(',')}` };
@@ -197,16 +251,18 @@ async function canUserManageCourse(canvasHost, courseId, authHeader, callerHeade
   };
 }
 
-// ── Canvas API proxy (unchanged behavior) ──────────────────────
+// ── Canvas API proxy ───────────────────────────────────────────
 
-async function handleProxy(request, url) {
+async function handleProxy(request, url, env) {
+  const cors = plannerCors(request, env);
   const path = url.pathname.slice(1);
   const host = path.split('/')[0];
   const rest = path.slice(host.length);
 
   if (!host || !rest.startsWith('/api/v1')) {
-    return new Response('Usage: /<canvas-host>/api/v1/...', { status: 400, headers: CORS_HEADERS });
+    return new Response('Usage: /<canvas-host>/api/v1/...', { status: 400, headers: cors });
   }
+  if (!isAllowedCanvasHost(host, env)) return notApprovedHost(host, cors);
 
   const target = `https://${host}${rest}${url.search}`;
   const headers = new Headers(request.headers);
@@ -219,7 +275,8 @@ async function handleProxy(request, url) {
   });
 
   const responseHeaders = new Headers(resp.headers);
-  for (const [k, v] of Object.entries(CORS_HEADERS)) {
+  responseHeaders.delete('Access-Control-Allow-Origin');
+  for (const [k, v] of Object.entries(cors)) {
     responseHeaders.set(k, v);
   }
 
