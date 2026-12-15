@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { T, FONT_BODY, FONT_MONO } from '../theme.js';
 import { CanvasAPI } from '../canvas-api.js';
+import { sanitizeHtml } from '../utils/sanitize.js';
 import { ToolbarBtn } from './ui.jsx';
 
 // Newlines around block-level tags so the source view is readable.
@@ -42,7 +43,7 @@ export default function RichEditor({ initialHtml, canvas, onSave, onCancel }) {
       setSourceValue(prettyHtml(ref.current?.innerHTML || ''));
       setShowSource(true);
     } else {
-      if (ref.current) ref.current.innerHTML = sourceValue;
+      if (ref.current) ref.current.innerHTML = sanitizeHtml(sourceValue);
       setShowSource(false);
     }
   };
@@ -51,7 +52,7 @@ export default function RichEditor({ initialHtml, canvas, onSave, onCancel }) {
 
   useEffect(() => {
     if (ref.current) {
-      ref.current.innerHTML = initialHtml || '<p></p>';
+      ref.current.innerHTML = sanitizeHtml(initialHtml) || '<p></p>';
       ref.current.focus();
       // Place cursor at end so the user can keep typing.
       const sel = window.getSelection();
@@ -239,7 +240,7 @@ export default function RichEditor({ initialHtml, canvas, onSave, onCancel }) {
           }}>
             Cancel
           </button>
-          <button onClick={() => onSave(currentHtml())} style={{
+          <button onClick={() => onSave(sanitizeHtml(currentHtml()))} style={{
             fontFamily: FONT_MONO, fontSize: '10px', padding: '4px 8px',
             color: '#fff', border: 'none', borderRadius: 2, background: T.inkBlue,
           }}>

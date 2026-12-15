@@ -2,20 +2,20 @@
 
 There are two ways to use Canvas Schedule Planner:
 
-1. **Use the hosted version** — no installation needed, best for trying it out or beta testing
+1. **Use the hosted version** — no installation needed. Most instructors want this; the step-by-step guide is at **https://quinnsnell.github.io/canvas-schedule-planner/**
 2. **Self-host your own instance** — clone the repo and deploy to your own GitHub Pages
 
 ## Option 1: Use the hosted version
 
 **URL**: [https://quinnsnell.github.io/CanvasSchedulePlugin/](https://quinnsnell.github.io/CanvasSchedulePlugin/)
 
-No installation required. Open the link, configure your course, and start planning. Your schedule data stays in your browser's local storage — nothing is sent to any server except Canvas itself.
+No installation required. Open the link, configure your course, and start planning. Your schedule data stays in your browser's local storage. Requests to Canvas pass through a small relay (see [About the CORS proxy](#about-the-cors-proxy)); nothing else leaves your browser.
 
 ### Setup steps
 
 1. Open the URL above in your browser (Chrome, Firefox, Safari, or Edge)
 2. Click the **gear icon** (⚙) in the top right to open Course Setup
-3. Fill in your course title, semester start/end dates, and which days you teach
+3. Fill in your course title, semester start/end dates, and which days you teach, then click **Apply**
 4. Under **Canvas connection**, enter:
    - **Canvas base URL**: your institution's Canvas address (e.g., `https://youruniversity.instructure.com`)
    - **Personal Access Token**: to generate one, log in to Canvas → click your profile picture (top left) → **Settings** → scroll down to **Approved Integrations** → click **+ New Access Token** → give it a name (e.g., "Schedule Planner") → click **Generate Token** → copy the token immediately (you won't be able to see it again)
@@ -94,8 +94,8 @@ Students always see the last-published version. You can edit freely without affe
 
 The hosted version uses a shared CORS proxy (`canvas-cors-proxy.qsnell.workers.dev`) to forward requests to Canvas, since Canvas blocks direct cross-origin browser requests. This proxy:
 
-- Is a stateless pass-through — it adds CORS headers and forwards your request to Canvas
-- Does not store any data, tokens, or credentials
+- Forwards your request to Canvas and adds CORS headers. It does not log or store your token.
+- Stores one thing: the latest calendar (`.ics`) for each published course, so students can subscribe to a public calendar link. Uploads are accepted only from a token with teacher access to that course.
 - Is open source (see `cors-proxy/worker.js` in this repo)
 
 Your Canvas Personal Access Token is sent through the proxy in the request header. If you prefer not to route through a shared proxy, see Option 2 to deploy your own.
@@ -104,7 +104,8 @@ Your Canvas Personal Access Token is sent through the proxy in the request heade
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 18 or later
+- [Node.js](https://nodejs.org/) 20.19 or later (CI uses 22)
+- [pnpm](https://pnpm.io/installation)
 - A GitHub account (for GitHub Pages hosting)
 - A [Cloudflare account](https://dash.cloudflare.com/sign-up) (free tier, for the CORS proxy)
 
@@ -119,7 +120,7 @@ pnpm install
 
 ### Step 2: Deploy the CORS proxy
 
-The CORS proxy is a small Cloudflare Worker (~50 lines) that forwards Canvas API requests with proper CORS headers.
+The CORS proxy is a small Cloudflare Worker (`cors-proxy/worker.js`) that forwards Canvas API requests with CORS headers and serves the public calendar feeds from Workers KV.
 
 ```bash
 # Install Wrangler (Cloudflare's CLI) if you don't have it
@@ -128,10 +129,12 @@ pnpm add -g wrangler
 # Authenticate with Cloudflare
 wrangler login
 
-# Deploy the proxy worker
+# Create the calendar KV namespace and deploy the worker
 cd cors-proxy
-wrangler deploy
+./setup.sh
 ```
+
+`wrangler.toml` in this repo names the maintainer's KV namespace. In your fork, delete the `[[kv_namespaces]]` block at the end of `cors-proxy/wrangler.toml` before running `setup.sh`, so it creates and binds your own.
 
 Wrangler will output your proxy URL, something like:
 ```
@@ -164,14 +167,14 @@ https://YOUR-USERNAME.github.io/CanvasSchedulePlugin/
 To run the app locally with Canvas API proxying through Vite's dev server:
 
 ```bash
-# Edit dev.sh to set your Canvas URL, then:
+# Set your Canvas URL in dev.sh, then:
 ./dev.sh
 ```
 
 Or manually:
 
 ```bash
-VITE_CANVAS_URL=https://youruniversity.instructure.com pnpm dev
+CANVAS_URL=https://youruniversity.instructure.com pnpm dev
 ```
 
 Open http://localhost:5173. In dev mode, Vite proxies Canvas API requests directly — no CORS proxy needed.

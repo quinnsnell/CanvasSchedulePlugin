@@ -58,6 +58,7 @@ The app exists because Canvas's native syllabus and calendar pages don't offer a
     │   ├── item-kind.js        # itemKind(): 'assign' | 'quiz' | 'test' for calendar colors
     │   ├── planner-inbox.js    # Notes queued by Claude (planner-inbox.json) → day notes
     │   ├── store.js            # Store: per-course localStorage persistence
+    │   ├── sanitize.js         # sanitizeHtml(): DOMPurify for note HTML before it hits the DOM
     │   └── debug.js            # debugLog gated on import.meta.env.DEV
     ├── hooks/
     │   ├── use-toast.js        # Auto-dismiss toast banner state
@@ -99,6 +100,7 @@ The app exists because Canvas's native syllabus and calendar pages don't offer a
 | `utils/link-rewrite.js` | `rewriteEmbeddedLinks()` for swapping course IDs in note HTML |
 | `utils/template.js` | `exportTemplate()` + `importTemplate()` (teaching-day-index remap) |
 | `utils/store.js` | `Store`: per-course localStorage persistence with `window.storage` fallback |
+| `utils/sanitize.js` | `sanitizeHtml()` — DOMPurify pass on note HTML; used by `ItemCard` and `RichEditor` |
 | `utils/debug.js` | `debugLog`/`debugWarn` — tree-shaken in production builds |
 | `hooks/use-toast.js` | Toast state + auto-dismiss timer |
 | `hooks/use-undoable-state.js` | state + undo/redo stacks + `updateState(fn, skipUndo?)` |
@@ -181,6 +183,7 @@ The planner's working copy lives in the browser, so outside tools can't edit it.
 ## Important constraints
 
 - **CORS**: Canvas API blocks cross-origin browser requests. In production, requests route through a Cloudflare Worker CORS proxy (`cors-proxy/worker.js`). The proxy URL is configurable per-institution via the setup panel, `VITE_CORS_PROXY` env var, or localStorage. In dev, Vite's built-in proxy handles it.
+- **Note HTML is untrusted**: notes can arrive from Canvas Files (`schedule-planner.json`), copied courses and templates. Always render them through `sanitizeHtml()`; never put `item.html` into `dangerouslySetInnerHTML` or `innerHTML` directly. The planner shares an origin with the stored token.
 - **Token safety**: Personal Access Token sits in `localStorage`. Acceptable for a single-instructor tool on their own machine. **Do NOT deploy this multi-tenant** — switch to OAuth2 or an LTI 1.3 integration if multiple instructors will use it.
 - **`document.execCommand`** is used by the rich-text editor. It's deprecated but still works in all major browsers in 2026. If it breaks, swap to `tiptap` or `lexical`.
 

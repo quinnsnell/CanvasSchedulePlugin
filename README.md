@@ -1,186 +1,150 @@
 # Canvas Schedule Planner
 
-A course-schedule planner for [Canvas LMS](https://www.instructure.com/canvas) that gives instructors a class-day-by-class-day grid for planning a semester. Drag assignments between days (syncs due dates to Canvas), add rich-text reading notes and material links on each meeting, and see weeks at a glance.
-
-Canvas's native calendar and syllabus pages don't offer a row-per-class-meeting layout with draggable content — the kind of spreadsheet-style course planner that many instructors relied on in other LMS tools. This app fills that gap.
+A semester planner for [Canvas LMS](https://www.instructure.com/canvas). It lays your course out as one row per class meeting, lets you drag assignments and notes between days, keeps Canvas due dates in step as you go, and publishes a clean schedule page your students can read.
 
 ![Main schedule grid](docs/screenshots/MainScheduleGrid.png)
 
-## Features
+**Start here:** the illustrated guide at **https://quinnsnell.github.io/canvas-schedule-planner/** covers the same steps. This README is for an instructor using the planner for the first time. If you want to run your own copy or work on the code, see [For developers](#for-developers) at the end.
 
-### Schedule grid
-- Set semester start/end and which weekdays you teach — the grid auto-generates one row per class meeting
-- Each row has a date column and a content column with draggable cards
-- **Week banding**: alternating row shading, week separator lines, and "Week N" labels
-- **Module headers**: group days into named units with automatic day counts
+## What it does
 
-### Content management
-- **Drag assignments** to a different day — Canvas due date updates automatically via API
-- **Rich-text notes** with bold, italic, lists, links, and inline images
-- **Duplicate** any card with one click
-- **Reorder** items within a day via drag or arrow buttons
-- **Recurring notes**: batch-create a note on every matching teaching day (e.g., "Weekly Quiz" on all Fridays)
+- **One row per class day.** You give it the first and last day of the semester and the days you teach. It builds the grid, with week bands and room for holidays and unit (module) headers.
+- **Drag to reschedule.** Drag an assignment or quiz to another day and its Canvas due date moves with it, keeping the same time of day. The planner also moves the assignment's "Assign To" override dates and its lock and unlock dates.
+- **Notes on any day.** Add rich-text notes for readings, slides, or reminders, with links to Canvas files and pages.
+- **Publish for students.** One click writes a read-only **Schedule** page into your course, with a semester calendar beside it and links students can use to subscribe in Google, Apple or Outlook calendars.
+- **Undo and redo** that also undo the change in Canvas.
 
-![Course setup panel](docs/screenshots/CourseSetupPanel.png)
+Everything you plan is stored in your own browser. Nothing changes in Canvas except due dates, titles, published status and module names you edit, plus the files the planner writes when you publish.
 
-### Canvas integration
-- Import all assignments from a Canvas course with one click
-- **"+ Assignment"** button opens Canvas's assignment editor; new assignment auto-appears on the correct day when you return
-- Renames sync back to Canvas in real time
-- **Publish** the schedule as a Canvas Page (responsive to dark/light mode)
-- **Conflict detection**: warns if another instructor published changes since your last load
-- **Assignment groups** imported from Canvas with color-coded pills
+## Before you start
 
-### Import & export
-- **iCal export** (.ics) for subscribing in calendar apps
-- **iCal/CSV import** to bring in events from other sources
-- **Semester templates**: export a schedule mapped by teaching-day position (not absolute dates), then import into a new semester — items land on the correct week and day automatically
+You need:
 
-### Other
+1. A Canvas course where you are the **teacher** (or TA or designer with edit rights).
+2. A Canvas **personal access token** (steps below).
+3. A current desktop browser: Chrome, Edge, Firefox or Safari.
 
-| Student view | Dark mode |
-|---|---|
-| ![Student view](docs/screenshots/StudentView.png) | ![Dark mode](docs/screenshots/DarkMode.png) |
+The hosted planner is at **https://quinnsnell.github.io/CanvasSchedulePlugin/**.
 
-- **Undo/redo** (Ctrl/Cmd+Z, up to 30 levels)
-- **Search and filter** by text or assignment group
-- **Dark mode** with automatic OS preference detection
-- **Print-optimized** layout
-- **Student view** toggle (read-only, no editing controls)
-- **Bulk date shift** (forward/backward, with holiday-aware option)
-- **Holiday marking** with labels and diagonal-stripe visual
-- Touch-friendly drag-and-drop via `@dnd-kit`
-- Keyboard accessible with skip links and focus management
+### Get a Canvas access token
 
-## Installation
+The token lets the planner act in Canvas as you, so treat it like a password.
 
-See **[INSTALL.md](./INSTALL.md)** for full setup instructions, including how to use the hosted version, deploy your own instance, and set up a CORS proxy.
+1. In Canvas, click **Account** (your picture, top left), then **Settings**.
+2. Scroll to **Approved Integrations** and click **+ New Access Token**.
+3. For **Purpose**, type something you will recognize, such as `Schedule Planner`.
+4. Set an **Expires** date, for example the end of the semester. A token with an end date limits the damage if it ever leaks.
+5. Click **Generate Token** and copy it right away. Canvas shows it only once.
 
-## Quick start
+Some schools turn off self-service tokens. If you don't see **+ New Access Token**, ask your Canvas administrator.
 
-```bash
-pnpm install
-pnpm dev
-```
+**What the token can do.** A Canvas personal token has the same access you do, in every course you teach, not just this one. The planner keeps it in your browser's local storage on this computer and sends it only with requests to your Canvas site. Those requests pass through a small relay (a "CORS proxy", needed because Canvas does not accept requests straight from a web page). Use the planner only on a computer you trust, and delete the token in Canvas (**Settings → Approved Integrations**) when you stop using the planner.
 
-Open http://localhost:5173.
+## Connect a course
 
-For development with Canvas API proxying (avoids CORS issues):
+1. Open the planner and click the **gear** (Course setup) in the toolbar.
+2. Enter the **course title**, the **semester start** and **end**, and the **days you teach**, then click **Apply**. The grid fills in, one row per class.
+3. Under **Canvas connection**, enter your Canvas address, for example `https://yourschool.instructure.com` (with `https://`, nothing after `.com`), and paste your token. Leave **CORS proxy URL** as it is.
+4. Click **Connect**, pick your course from the list (grouped by term), and click **Refresh**. The planner imports its assignments, quizzes, assignment groups and modules.
 
-```bash
-./dev.sh
-```
+Assignments land on the day they are due. An assignment due on a day you don't teach gets its own amber row. Assignments with no due date wait in the **Unscheduled** list in the sidebar.
 
-## Setup
+Each browser tab remembers its own course, so you can keep two courses open side by side.
 
-1. Click the **gear icon** (⚙) to open Course Setup
-2. Set your course title, semester start/end dates, and teaching days
-3. Enter your Canvas base URL (e.g., `https://youruniversity.instructure.com`) and a [Personal Access Token](https://community.canvaslms.com/t5/Admin-Guide/How-do-I-manage-API-access-tokens-as-an-admin/ta-p/89)
-4. Pick your course from the dropdown and click **Refresh** to import assignments
+## Plan the semester
 
-## Deployment
+- **Move an assignment:** drag its card to another day. Canvas is updated right away; a toast tells you if Canvas refused the change.
+- **Unschedule something:** drag it to **Unscheduled** in the sidebar. The list opens on its own while you drag.
+- **Add a note:** use the **Note** button on a day (**Note → Add recurring note** repeats it, say, every Friday). Double-click a note to edit it. The editor can link to your course's files and pages.
+- **Add an assignment or quiz:** **Assignment** or **New Quiz** on a day opens Canvas's own assignment editor in a new tab. Save it there and come back; the planner picks it up and puts it on that day.
+- **Holidays:** mark a day as no class and give it a label. It is shown striped.
+- **Units:** add a module header above a day to start a new unit. Rename it in place (the Canvas module is renamed too) or drag it to another day.
+- **Shift everything:** the shift tool moves the whole schedule forward or back by some number of class days, skipping holidays if you ask it to.
+- **Calendar:** the sidebar's semester calendar colors each day by what is due (assignment, quiz or test). Click a day to jump to it.
 
-```bash
-pnpm build
-```
+### Keeping in step with Canvas
 
-Upload `dist/` to any static host (GitHub Pages, Netlify, Vercel, your university web space). The `vite.config.js` uses `base: './'` so the build works from any path.
+The circular-arrows **Refresh from Canvas** button in the toolbar pulls in changes made in Canvas itself: new or deleted assignments, renamed titles, new points or due dates, and module names. It keeps your notes, holidays and layout. Use it whenever you have edited the course in Canvas directly.
 
-To embed in Canvas, create a Page and add (HTML editor):
+## Publish to students
+
+Click **Publish** (↑) in the toolbar. The planner:
+
+1. Creates or updates a Canvas Page called **Schedule**, published so students can see it.
+2. Saves a copy of your plan (`schedule-planner.json`) and a calendar file (`.ics`) to the course's Files.
+3. Updates the calendar subscription link shown at the top of the Schedule page.
+
+Students see the plan as of your last Publish. You can keep editing without students seeing anything until you publish again. An orange badge reminds you when you have unpublished changes.
+
+Add the **Schedule** page to a module or link it from your home page so students find it.
+
+### Optional: plan inside Canvas
+
+You can open the planner inside Canvas by putting it on an **unpublished** page only you can see. Create a page, switch to the HTML editor (`</>`), and paste:
 
 ```html
-<iframe src="https://your-host/"
-        scrolling="no"
-        style="width:100%; height:5000px; border:0; overflow:hidden"></iframe>
+<iframe src="https://quinnsnell.github.io/CanvasSchedulePlugin/"
+        style="width:100%; height:5000px; border:0"></iframe>
 ```
 
-Canvas doesn't auto-resize iframes to fit their content, so `height` is a fixed pixel value. `5000` is a reasonable default. If you see a scrollbar inside the iframe (two levels of scrolling), bump the height up; if you see lots of blank space at the bottom, drop it down. A 16-week MWF semester typically needs 6000–7000; a short term might be fine at 3000.
+Canvas does not resize the frame for you. If you see a second scroll bar inside, raise the height; a 16-week Monday-Wednesday-Friday course needs about 6000 to 7000. Some schools block outside sites in frames; if the frame stays blank, use the planner in its own tab instead.
 
-Your Canvas admin may need to whitelist the host domain for iframe embedding. Canvas strips inline `<script>` from Pages, so there's no in-page way to auto-resize the iframe to its content — tune the fixed `height` instead.
+## Undo and redo
 
-### CORS proxy
+- **Undo:** the undo arrow, or **Ctrl+Z** (**Cmd+Z** on a Mac).
+- **Redo:** the redo arrow, or **Ctrl+Shift+Z** (**Cmd+Shift+Z**).
 
-Canvas API blocks cross-origin browser requests. In production, requests route through a Cloudflare Worker CORS proxy included in `cors-proxy/`. Deploy it with [Wrangler](https://developers.cloudflare.com/workers/wrangler/):
+The planner remembers your last 30 changes. Undo also reverses what that change did in Canvas: due dates and times, titles, published status and module names are put back.
 
-```bash
-cd cors-proxy
-npx wrangler deploy
-```
+Two things undo cannot reverse:
 
-The proxy URL is configurable per-institution via the setup panel, `VITE_CORS_PROXY` env var, or localStorage. In dev mode, Vite's built-in proxy handles CORS automatically.
+- **Deleting an assignment in Canvas.** When you delete an assignment card, the planner asks whether to delete it in Canvas too. If you say yes, it is gone from Canvas for good. Say no to only remove it from the plan (it comes back on the next Refresh).
+- **Anything before you reloaded the page.** The undo history lives in the open tab and starts fresh when you reload.
 
-## Architecture
+## Your data and other computers
 
-Single-page React app (Vite + React 18) with no backend. All state lives in `localStorage`. Canvas API calls go directly from the browser with a user-supplied Personal Access Token.
+Your plan is saved automatically in this browser, for this course. It does not follow you to another computer or browser by itself.
 
-### Tech stack
-- **React 18** with Vite
-- **@dnd-kit** for drag-and-drop (pointer, touch, and keyboard)
-- **Tailwind v4** (PostCSS build) for layout utilities
-- **Inline styles** against a theme object for component styling
-- **Vitest** for unit testing
-- **GitHub Actions** for CI (build + test)
+- **Another computer:** publish on the first one. On the second, connect the same course and use **Refresh** in Course setup, which loads the last published plan.
+- **Backup:** every Publish saves a copy to Canvas. Clearing your browser's site data erases unpublished work.
+- **Next semester:** **Export template** in Course setup saves the plan by teaching day (week 3, second class), so it can be imported into a new semester's dates. **Copy content from another course** in Course setup brings over a previous course's content and plan.
+- **Two instructors:** each person edits their own copy. If someone else published after you last loaded, Publish warns you and lets you load theirs or overwrite it. Changes are not merged.
 
-### File map
+## Known limits
 
-```
-src/
-├── main.jsx                # Entry point: ReactDOM + ErrorBoundary
-├── App.jsx                 # Main component: all state, handlers, layout
-├── theme.js                # Light/dark palettes, fonts, color constants
-├── styles.js               # App CSS: responsive, print, accessibility
-├── utils.js                # Date math, iCal/CSV parsing, templates, persistence
-├── canvas-api.js           # Canvas REST client with pagination and CORS proxy
-├── render-schedule-html.js # Static HTML generator for Canvas Page publish
-├── __tests__/
-│   └── utils.test.js       # Unit tests (68 tests)
-└── components/
-    ├── ui.jsx              # Shared primitives: buttons, fields, style helpers
-    ├── Header.jsx          # App toolbar: title, search, action buttons
-    ├── ScheduleTable.jsx   # Schedule grid with module headers and day rows
-    ├── ClassDayRow.jsx     # Single schedule row: date column + content column
-    ├── ItemCard.jsx        # Assignment/note card with RichEditor
-    ├── UnscheduledZone.jsx # Sidebar drop target for unscheduled items
-    ├── PublishBanner.jsx   # Publish success banner + activity log
-    └── Panels.jsx          # SetupPanel, ShiftModal, ConflictModal, RecurringModal
-```
+- **Students can't collapse the calendar on desktop.** On the published page the semester calendar is always open beside the schedule on wide screens. On phones it sits above the schedule, collapsed, and students tap to open it. Canvas strips the code that would make it collapsible on desktop.
+- **Desktop browsers only for planning.** Dragging works on a tablet, but the planner is designed for a laptop or desktop screen. The published page works on phones.
+- **One course's plan per browser profile.** Plans are not synced between computers except through Publish (see above).
+- **No live co-editing.** Two people editing at once will overwrite each other on Publish, with a warning.
+- **The frame height in Canvas is fixed** (see "Plan inside Canvas").
+- **Canvas rounds 11:59 PM to 11:59:59 PM.** That is Canvas's doing and is harmless.
+- **Classic and New Quizzes** both show as quizzes, but only their due dates are managed here, not their content.
+- **Token-based sign-in.** The planner uses your personal token instead of a school-approved Canvas app (LTI). Some schools don't allow personal tokens; ask your Canvas administrator if you are unsure.
 
-| Module | Purpose |
+## Troubleshooting
+
+| What you see | What to try |
 |---|---|
-| `App.jsx` | State orchestrator — owns schedule data, undo stack, Canvas sync, and top-level layout |
-| `theme.js` | LIGHT/DARK color palettes, mutable `T` reference, typography constants |
-| `styles.js` | CSS string injected via `<style>` — responsive breakpoints, print layout, accessibility |
-| `utils.js` | Pure utilities: date arithmetic, day-of-week codes, iCal/CSV parsing, semester templates, `Store` persistence |
-| `canvas-api.js` | Canvas REST API client with automatic pagination (Link headers), CORS proxy routing |
-| `render-schedule-html.js` | Generates a static HTML table for publishing to Canvas Pages (dark mode responsive) |
-| `Header.jsx` | Course title, meeting count, search bar, and toolbar (undo, publish, settings, etc.) |
-| `ScheduleTable.jsx` | Renders the full schedule grid: column headers, module dividers, and `ClassDayRow` for each day |
-| `ClassDayRow.jsx` | One row: date/week label on the left, droppable content area with item cards on the right |
-| `ItemCard.jsx` | Assignment or rich-text card with drag handle, inline editing, and `RichEditor` |
-| `Panels.jsx` | Setup panel (semester config + Canvas connection + import/templates), shift modal, conflict resolution, recurring notes |
+| **Could not connect** or `Canvas 401` | The token is wrong, expired or deleted. Make a new one. Check the Canvas address starts with `https://` and has nothing after the domain. |
+| `Canvas 403` | You aren't a teacher in that course, or your school blocks the request. Try again from a normal (not private) browser window, then ask for help. |
+| `Canvas 406` or a blank error on connect | Your school's firewall rejected the relay. Contact the maintainer with your Canvas address. |
+| A drag didn't change Canvas | Look for a red toast with Canvas's reason. The card stays where you put it; drag it back or use Undo. |
+| An assignment is missing | Click **Refresh from Canvas**. Deleted assignments are removed; assignments without a due date are in **Unscheduled**. |
+| **Assignment** does nothing | Your browser blocked the pop-up. Allow pop-ups for the planner's address. |
+| "Published, but calendar feed …" | The Schedule page was published; only the calendar subscription link failed. Students still get a downloadable calendar. |
 
-### Data flow
+Found a bug or want a feature? Open an issue at [github.com/quinnsnell/CanvasSchedulePlugin/issues](https://github.com/quinnsnell/CanvasSchedulePlugin/issues).
 
-```
-User action → updateState() → structuredClone + undo snapshot → setState()
-                                                                    ↓
-                                                              auto-save to localStorage
-                                                                    ↓
-                                                              React re-render
-```
+## For developers
 
-Canvas sync happens as a side effect: moving an assignment calls `CanvasAPI.setDueDate()` after updating local state. Refreshing from Canvas merges remote assignments into local state.
+- **[INSTALL.md](./INSTALL.md):** run your own copy on GitHub Pages with your own Cloudflare Worker relay.
+- **[CONTRIBUTING.md](./CONTRIBUTING.md):** setup, conventions and pull requests.
+- **[CLAUDE.md](./CLAUDE.md):** architecture, data model and file map (kept current).
 
-## Caveats
+Quick start: `pnpm install`, then `./dev.sh` (set your Canvas address in it first), then open http://localhost:5173. Tests: `pnpm test`.
 
-- **Token storage**: Personal Access Token is stored in `localStorage`. Fine for single-instructor use on your own machine. Don't deploy this as a multi-tenant service — switch to OAuth2 or LTI 1.3 for that.
-- **Rich editor**: Uses the deprecated `document.execCommand` API. Still works in all major browsers as of 2026. If it breaks, swap to [tiptap](https://tiptap.dev/) or [Lexical](https://lexical.dev/).
-- **No real-time collaboration**: Each instructor works on their own local copy. The publish/conflict system handles sequential editing but not simultaneous.
-
-## Contributing
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for setup instructions, coding conventions, and how to submit pull requests.
+The app is a Vite and React single-page app with no backend. It calls the Canvas REST API from the browser with the user's token, through the Cloudflare Worker in `cors-proxy/`, which also serves the public calendar feeds.
 
 ## License
 
-MIT — see [LICENSE](./LICENSE) for details.
+MIT. See [LICENSE](./LICENSE).

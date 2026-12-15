@@ -12,7 +12,7 @@ import {
   ChevronUp, ChevronDown,
 } from 'lucide-react';
 import { T, FONT_DISPLAY, FONT_BODY, FONT_MONO } from '../theme.js';
-import { fmtMonthDay } from '../utils.js';
+import { fmtMonthDay, sanitizeHtml } from '../utils.js';
 import { pillStyle, iconBtnStyle } from './ui.jsx';
 import RichEditor from './RichEditor.jsx';
 
@@ -195,7 +195,7 @@ export function DragOverlayCard({ item }) {
           <div
             className="planner-rich"
             style={{ fontFamily: FONT_BODY, fontSize: '14px', color: T.inkMid, lineHeight: 1.5, maxHeight: 60, overflow: 'hidden' }}
-            dangerouslySetInnerHTML={{ __html: item.html || '<em>Note</em>' }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(item.html) || '<em>Note</em>' }}
           />
         )}
       </div>
@@ -333,7 +333,7 @@ function RichContent({ item, isStudent, canvas, editing, setEditing, onUpdate })
         cursor: !isStudent ? 'text' : 'default', wordBreak: 'break-word',
       }}
       dangerouslySetInnerHTML={{
-        __html: item.html || `<p style="color:${T.muted};font-style:italic">Empty note — click pencil to edit</p>`,
+        __html: sanitizeHtml(item.html) || `<p style="color:${T.muted};font-style:italic">Empty note — click pencil to edit</p>`,
       }}
     />
   );

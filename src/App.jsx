@@ -204,23 +204,10 @@ export default function ClassPlannerApp() {
         init.canvas.courseId = detectedCourseId;
       }
 
-      // Student embed: load schedule from ?src= URL parameter
-      if (hashStudent) {
-        init.studentView = true;
-        const src = new URLSearchParams(window.location.search).get('src');
-        if (src) {
-          try {
-            const res = await fetch(src);
-            if (res.ok) {
-              const data = await res.json();
-              Object.assign(init, {
-                setup: data.setup, items: data.items, schedule: data.schedule,
-                extraDays: data.extraDays, unscheduled: data.unscheduled || [],
-              });
-            }
-          } catch { /* fall back to local data */ }
-        }
-      }
+      // Student view (#student) shows this browser's own copy. It used to
+      // load a schedule from any ?src= URL, which let a crafted link run
+      // script next to the stored Canvas token, so that was removed.
+      if (hashStudent) init.studentView = true;
 
       setState(init);
       setLoaded(true);
